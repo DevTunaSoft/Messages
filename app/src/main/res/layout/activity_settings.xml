@@ -331,29 +331,6 @@
 
             </RelativeLayout>
 
-            <RelativeLayout
-                android:id="@+id/settings_mms_file_size_limit_holder"
-                style="@style/SettingsHolderTextViewStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-
-                <org.fossify.commons.views.MyTextView
-                    android:id="@+id/settings_mms_file_size_limit_label"
-                    style="@style/SettingsTextLabelStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/mms_file_size_limit" />
-
-                <org.fossify.commons.views.MyTextView
-                    android:id="@+id/settings_mms_file_size_limit"
-                    style="@style/SettingsTextValueStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_below="@+id/settings_mms_file_size_limit_label"
-                    tools:text="@string/mms_file_size_limit_none" />
-
-            </RelativeLayout>
-
             <include
                 android:id="@+id/settings_outgoing_messages_divider"
                 layout="@layout/divider" />
@@ -493,6 +470,58 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/import_messages" />
+
+            </RelativeLayout>
+
+            <TextView
+                android:id="@+id/settings_it_label"
+                style="@style/SettingsSectionLabelStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/it_access_title" />
+
+            <RelativeLayout
+                android:id="@+id/settings_it_archive_holder"
+                style="@style/SettingsHolderTextViewOneLinerStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <org.fossify.commons.views.MyTextView
+                    android:id="@+id/settings_it_archive"
+                    style="@style/SettingsTextLabelStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/it_archive_open" />
+
+            </RelativeLayout>
+
+            <RelativeLayout
+                android:id="@+id/settings_it_diagnostics_export_holder"
+                style="@style/SettingsHolderTextViewOneLinerStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <org.fossify.commons.views.MyTextView
+                    android:id="@+id/settings_it_diagnostics_export"
+                    style="@style/SettingsTextLabelStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/it_diagnostics_export" />
+
+            </RelativeLayout>
+
+            <RelativeLayout
+                android:id="@+id/settings_it_delete_holder"
+                style="@style/SettingsHolderTextViewOneLinerStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <org.fossify.commons.views.MyTextView
+                    android:id="@+id/settings_it_delete"
+                    style="@style/SettingsTextLabelStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/it_delete_messages" />
 
             </RelativeLayout>
         </LinearLayout>

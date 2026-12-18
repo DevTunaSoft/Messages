@@ -23,7 +23,7 @@ const val LOCK_SCREEN_VISIBILITY = "lock_screen_visibility"
 const val ENABLE_DELIVERY_REPORTS = "enable_delivery_reports"
 const val SEND_LONG_MESSAGE_MMS = "send_long_message_mms"
 const val SEND_GROUP_MESSAGE_MMS = "send_group_message_mms"
-const val MMS_FILE_SIZE_LIMIT = "mms_file_size_limit"
+const val LAST_ARCHIVE_PRUNE_MILLIS = "last_archive_prune_millis"
 const val PINNED_CONVERSATIONS = "pinned_conversations"
 const val BLOCKED_KEYWORDS = "blocked_keywords"
 const val LAST_BLOCKED_KEYWORD_EXPORT_PATH = "last_blocked_keyword_export_path"
@@ -77,12 +77,6 @@ const val LOCK_SCREEN_SENDER = 2
 const val LOCK_SCREEN_NOTHING = 3
 
 const val FILE_SIZE_NONE = -1L
-const val FILE_SIZE_100_KB = 102_400L
-const val FILE_SIZE_200_KB = 204_800L
-const val FILE_SIZE_300_KB = 307_200L
-const val FILE_SIZE_600_KB = 614_400L
-const val FILE_SIZE_1_MB = 1_048_576L
-const val FILE_SIZE_2_MB = 2_097_152L
 
 const val MESSAGES_LIMIT = 50
 const val MAX_MESSAGE_LENGTH = 5000

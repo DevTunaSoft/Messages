@@ -19,11 +19,12 @@ import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.R
+import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.activities.ThreadActivity
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.shortcutHelper
 import org.fossify.messages.messaging.isShortCodeWithLetters
-import org.fossify.messages.receivers.DeleteSmsReceiver
+
 import org.fossify.messages.receivers.DirectReplyReceiver
 import org.fossify.messages.receivers.MarkAsReadReceiver
 
@@ -35,6 +36,7 @@ class NotificationHelper(private val context: Context) {
         .setName(context.getString(R.string.me))
         .build()
 
+    @Suppress("UnusedParameter", "CyclomaticComplexMethod")
     @SuppressLint("NewApi")
     fun showMessageNotification(
         messageId: Long,
@@ -46,6 +48,7 @@ class NotificationHelper(private val context: Context) {
         sender: String?,
         alertOnlyOnce: Boolean = false
     ) {
+        Diagnostics.record("notification_shown", mapOf("kind" to "message"))
         val hasCustomNotifications =
             context.config.customNotifications.contains(threadId.toString())
         val notificationChannelId =
@@ -75,19 +78,6 @@ class NotificationHelper(private val context: Context) {
                 context,
                 notificationId,
                 markAsReadIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-        val deleteSmsIntent = Intent(context, DeleteSmsReceiver::class.java).apply {
-            putExtra(THREAD_ID, threadId)
-            putExtra(MESSAGE_ID, messageId)
-            putExtra(IS_MMS, isMms)
-        }
-        val deleteSmsPendingIntent =
-            PendingIntent.getBroadcast(
-                context,
-                notificationId,
-                deleteSmsIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
@@ -163,14 +153,6 @@ class NotificationHelper(private val context: Context) {
             markAsReadPendingIntent
         )
             .setChannelId(notificationChannelId)
-        if (isNoReplySms) {
-            builder.addAction(
-                org.fossify.commons.R.drawable.ic_delete_vector,
-                context.getString(org.fossify.commons.R.string.delete),
-                deleteSmsPendingIntent
-            ).setChannelId(notificationChannelId)
-        }
-
         var shortcut = context.shortcutHelper.getShortcut(threadId)
         if (shortcut == null) {
             ensureBackgroundThread {
@@ -190,6 +172,7 @@ class NotificationHelper(private val context: Context) {
 
     @SuppressLint("NewApi")
     fun showSendingFailedNotification(recipientName: String, threadId: Long) {
+        Diagnostics.record("notification_shown", mapOf("kind" to "send_failed"))
         val hasCustomNotifications =
             context.config.customNotifications.contains(threadId.toString())
         val notificationChannelId =

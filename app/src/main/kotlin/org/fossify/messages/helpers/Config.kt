@@ -53,10 +53,6 @@ class Config(context: Context) : BaseConfig(context) {
         set(lockScreenVisibilitySetting) = prefs.edit()
             .putInt(LOCK_SCREEN_VISIBILITY, lockScreenVisibilitySetting).apply()
 
-    var mmsFileSizeLimit: Long
-        get() = prefs.getLong(MMS_FILE_SIZE_LIMIT, FILE_SIZE_200_KB)
-        set(mmsFileSizeLimit) = prefs.edit().putLong(MMS_FILE_SIZE_LIMIT, mmsFileSizeLimit).apply()
-
     var pinnedConversations: Set<String>
         get() = prefs.getStringSet(PINNED_CONVERSATIONS, HashSet<String>())!!
         set(pinnedConversations) = prefs.edit()
@@ -123,6 +119,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getLong(LAST_RECYCLE_BIN_CHECK, 0L)
         set(lastRecycleBinCheck) = prefs.edit().putLong(LAST_RECYCLE_BIN_CHECK, lastRecycleBinCheck)
             .apply()
+
+    var lastArchivePruneMillis: Long
+        get() = prefs.getLong(LAST_ARCHIVE_PRUNE_MILLIS, 0L)
+        set(value) = prefs.edit().putLong(LAST_ARCHIVE_PRUNE_MILLIS, value).apply()
 
     var isArchiveAvailable: Boolean
         get() = prefs.getBoolean(IS_ARCHIVE_AVAILABLE, true)

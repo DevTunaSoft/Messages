@@ -170,17 +170,38 @@
     <string name="invalid_short_code">Can\'t reply to short codes like this</string>
     <string name="invalid_short_code_desc">You can only reply to short codes with numbers like \"503501\" but not to codes containing letters and numbers like \"AB-CD0\".</string>
     <string name="attachment_sized_exceeds_max_limit">Attachment size exceeds max MMS limit</string>
+    <string name="mms_error_image_too_large_rejected">Image too large: rejected by carrier. The original was not modified.</string>
     <string name="couldnt_download_mms">Couldn\'t download MMS</string>
     <!-- FAQ -->
     <string name="faq_1_title">Why does the app require access to the internet?</string>
     <string name="faq_1_text">Sadly it is needed for sending MMS attachments. Not being able to send MMS would be a really huge disadvantage compared to other apps, so we decided to go this way.
     However, as usually, there are no ads, tracking or analytics whatsoever, the internet is used only for sending MMS.</string>
     <string name="faq_2_title">The other end is not receiving my MMS, is there anything I can do about it?</string>
-    <string name="faq_2_text">MMS size is limited by carriers, you can try setting a smaller limit in the app settings.</string>
+    <string name="faq_2_text">MMS size is limited by carriers. Images are sent unmodified, so a carrier may reject a large original.</string>
     <string name="faq_3_title">Does the app support scheduled messages?</string>
     <string name="faq_3_text">Yes, you can schedule messages to be sent in the future by long pressing the Send button and picking the desired date and time.</string>
     <string name="faq_4_title">Why do my group message replies appear as individual texts to recipients?</string>
     <string name="faq_4_text">You need to enable \"Send group messages as MMS\" in the app settings. This will ensure that group messages are sent as proper MMS, allowing all participants to see each other\'s replies.</string>
+    <!-- MMT crew-device IT controls -->
+    <string name="it_access_title">IT access</string>
+    <string name="it_access_password_hint">Fleet admin password</string>
+    <string name="it_access_wrong_password">Incorrect password</string>
+    <string name="it_access_too_many_attempts">Too many attempts. Try again shortly.</string>
+    <string name="it_diagnostics_export">Export diagnostics (IT)</string>
+    <string name="it_delete_messages">Delete retained messages (IT)</string>
+    <string name="it_delete_confirmation">Permanently delete the selected conversations? This action is logged.</string>
+    <string name="it_archive_title">Message archive (IT)</string>
+    <string name="it_archive_open">Open message archive (IT)</string>
+    <string name="it_archive_search_hint">Search archived messages</string>
+    <string name="it_archive_search">Search</string>
+    <string name="it_archive_export">Export selected (IT)</string>
+    <string name="it_archive_delete">Delete selected (IT)</string>
+    <string name="it_archive_delete_confirmation">Permanently delete the selected archive records and their attachments? This action is logged.</string>
+    <string name="it_archive_empty">No archived messages.</string>
+    <string name="it_archive_retention">Retention: six months; records are kept until IT deletes them.</string>
+    <string name="it_archive_failures">Archive capture or retention failures were recorded. Check diagnostics export.</string>
+    <string name="it_archive_limit">Showing the 500 most recent matches.</string>
+    <string name="it_archive_deleted">Deleted %d archive records.</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <!--

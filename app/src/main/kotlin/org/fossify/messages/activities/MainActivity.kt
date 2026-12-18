@@ -51,6 +51,8 @@ import org.fossify.commons.models.FAQItem
 import org.fossify.commons.models.Release
 import org.fossify.messages.BuildConfig
 import org.fossify.messages.R
+import org.fossify.messages.archive.MessageArchive
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.adapters.ConversationsAdapter
 import org.fossify.messages.adapters.SearchResultsAdapter
 import org.fossify.messages.databinding.ActivityMainBinding
@@ -189,8 +191,8 @@ class MainActivity : SimpleActivity() {
 
     private fun refreshMenuItems() {
         binding.mainMenu.requireToolbar().menu.apply {
-            findItem(R.id.show_recycle_bin).isVisible = config.useRecycleBin
-            findItem(R.id.show_archived).isVisible = config.isArchiveAvailable
+            findItem(R.id.show_recycle_bin).isVisible = config.useRecycleBin && AdminSession.isUnlocked()
+            findItem(R.id.show_archived).isVisible = config.isArchiveAvailable && AdminSession.isUnlocked()
         }
     }
 
@@ -374,6 +376,7 @@ class MainActivity : SimpleActivity() {
                     val messages = getMessages(threadId, includeScheduledMessages = false)
                     messages.chunked(30).forEach { currentMessages ->
                         messagesDB.insertMessages(*currentMessages.toTypedArray())
+                        currentMessages.forEach { message -> MessageArchive.capture(this, message) }
                     }
                 }
             }

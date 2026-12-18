@@ -50,10 +50,14 @@ import org.fossify.commons.helpers.isQPlus
 import org.fossify.commons.models.PhoneNumber
 import org.fossify.commons.models.SimpleContact
 import org.fossify.messages.R
+import org.fossify.messages.archive.ArchiveDatabase
 import org.fossify.messages.databases.MessagesDatabase
 import org.fossify.messages.helpers.AttachmentUtils.parseAttachmentNames
 import org.fossify.messages.helpers.Config
 import org.fossify.messages.helpers.FILE_SIZE_NONE
+import org.fossify.messages.admin.AdminSession
+import org.fossify.messages.admin.DeletionPolicy
+import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.helpers.MAX_MESSAGE_LENGTH
 import org.fossify.messages.helpers.MESSAGES_LIMIT
 import org.fossify.messages.helpers.MessagingCache
@@ -213,6 +217,52 @@ fun Context.getMessages(
         .toMutableList() as ArrayList<Message>
 
     return messages
+}
+
+fun Context.getSmsMessage(id: Long): Message? {
+    val projection = arrayOf(
+        Sms._ID, Sms.BODY, Sms.TYPE, Sms.ADDRESS, Sms.DATE,
+        Sms.READ, Sms.THREAD_ID, Sms.SUBSCRIPTION_ID, Sms.STATUS
+    )
+    var result: Message? = null
+    queryCursor(
+        Sms.CONTENT_URI, projection, "${Sms._ID} = ?", arrayOf(id.toString()), null, showErrors = false
+    ) { cursor ->
+        val address = cursor.getStringValue(Sms.ADDRESS)
+        val namePhoto = getNameAndPhotoFromPhoneNumber(address)
+        val phoneNumber = PhoneNumber(address, 0, "", address)
+        val participants = arrayListOf(
+            SimpleContact(
+                rawId = 0,
+                contactId = 0,
+                name = namePhoto.name,
+                photoUri = namePhoto.photoUri ?: "",
+                phoneNumbers = arrayListOf(phoneNumber),
+                birthdays = ArrayList(),
+                anniversaries = ArrayList()
+            )
+        )
+        result = Message(
+            id = cursor.getLongValue(Sms._ID),
+            body = cursor.getStringValue(Sms.BODY),
+            type = cursor.getIntValue(Sms.TYPE),
+            status = cursor.getIntValue(Sms.STATUS),
+            participants = participants,
+            date = (cursor.getLongValue(Sms.DATE) / 1000).toInt(),
+            read = cursor.getIntValue(Sms.READ) == 1,
+            threadId = cursor.getLongValue(Sms.THREAD_ID),
+            isMMS = false,
+            attachment = null,
+            senderPhoneNumber = address,
+            senderName = namePhoto.name,
+            senderPhotoUri = namePhoto.photoUri ?: "",
+            subscriptionId = cursor.getIntValueOr(
+                key = Sms.SUBSCRIPTION_ID,
+                defaultValue = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+            )
+        )
+    }
+    return result
 }
 
 // as soon as a message contains multiple recipients it counts as an MMS instead of SMS
@@ -818,6 +868,9 @@ fun Context.getNameAndPhotoFromPhoneNumber(number: String): NamePhoto {
     return result
 }
 
+val Context.archiveDB: ArchiveDatabase
+    get() = ArchiveDatabase.getInstance(this)
+
 fun Context.insertNewSMS(
     address: String,
     subject: String,
@@ -849,6 +902,7 @@ fun Context.insertNewSMS(
 }
 
 fun Context.removeAllArchivedConversations(callback: (() -> Unit)? = null) {
+    if (!DeletionPolicy.instance.requireDeletionAllowed(AdminSession.currentToken(), "archive_empty")) return
     ensureBackgroundThread {
         try {
             for (conversation in conversationsDB.getAllArchived()) {
@@ -862,7 +916,9 @@ fun Context.removeAllArchivedConversations(callback: (() -> Unit)? = null) {
     }
 }
 
-fun Context.deleteConversation(threadId: Long) {
+fun Context.deleteConversation(threadId: Long, internal: Boolean = false) {
+    if (!internal && !DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "conversation")) return
     var uri = Sms.CONTENT_URI
     val selection = "${Sms.THREAD_ID} = ?"
     val selectionArgs = arrayOf(threadId.toString())
@@ -893,26 +949,15 @@ fun Context.deleteConversation(threadId: Long) {
 }
 
 fun Context.checkAndDeleteOldRecycleBinMessages(callback: (() -> Unit)? = null) {
-    if (
-        config.useRecycleBin
-        && config.lastRecycleBinCheck < System.currentTimeMillis() - DAY_SECONDS * 1000
-    ) {
-        config.lastRecycleBinCheck = System.currentTimeMillis()
-        ensureBackgroundThread {
-            try {
-                messagesDB.getOldRecycleBinMessages(
-                    timestamp = System.currentTimeMillis() - MONTH_SECONDS * 1000L
-                ).forEach { message ->
-                    deleteMessage(message.id, message.isMMS)
-                }
-                callback?.invoke()
-            } catch (_: Exception) {
-            }
-        }
-    }
+    // Retention policy: records are kept indefinitely until IT explicitly deletes them.
+    // No periodic automatic destruction is permitted.
+    Diagnostics.record("retention_check_skipped")
+    callback?.invoke()
 }
 
 fun Context.emptyMessagesRecycleBin() {
+    if (!DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_empty")) return
     val messages = messagesDB.getAllRecycleBinMessages()
     for (message in messages) {
         deleteMessage(message.id, message.isMMS)
@@ -920,6 +965,8 @@ fun Context.emptyMessagesRecycleBin() {
 }
 
 fun Context.emptyMessagesRecycleBinForConversation(threadId: Long) {
+    if (!DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_conversation_empty")) return
     val messages = messagesDB.getThreadMessagesFromRecycleBin(threadId)
     for (message in messages) {
         deleteMessage(message.id, message.isMMS)
@@ -973,7 +1020,9 @@ fun Context.updateConversationArchivedStatus(threadId: Long, archived: Boolean) 
     }
 }
 
-fun Context.deleteMessage(id: Long, isMMS: Boolean) {
+fun Context.deleteMessage(id: Long, isMMS: Boolean, internal: Boolean = false) {
+    if (!internal && !DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "message")) return
     val uri = if (isMMS) Mms.CONTENT_URI else Sms.CONTENT_URI
     val selection = "${Sms._ID} = ?"
     val selectionArgs = arrayOf(id.toString())
@@ -985,7 +1034,9 @@ fun Context.deleteMessage(id: Long, isMMS: Boolean) {
     }
 }
 
-fun Context.deleteScheduledMessage(messageId: Long) {
+fun Context.deleteScheduledMessage(messageId: Long, internal: Boolean = false) {
+    if (!internal && !DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "scheduled_message")) return
     try {
         messagesDB.delete(messageId)
     } catch (e: Exception) {

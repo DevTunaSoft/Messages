@@ -13,6 +13,7 @@ import org.fossify.commons.extensions.hideKeyboard
 import org.fossify.commons.extensions.viewBinding
 import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.R
 import org.fossify.messages.adapters.ArchivedConversationsAdapter
 import org.fossify.messages.databinding.ActivityArchivedConversationsBinding
@@ -70,7 +71,7 @@ class ArchivedConversationsActivity : SimpleActivity() {
 
     private fun updateOptionsMenu(conversations: ArrayList<Conversation>) {
         binding.archiveToolbar.menu.apply {
-            findItem(R.id.empty_archive).isVisible = conversations.isNotEmpty()
+            findItem(R.id.empty_archive).isVisible = conversations.isNotEmpty() && AdminSession.isUnlocked()
         }
     }
 

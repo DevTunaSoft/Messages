@@ -22,14 +22,13 @@ class MessagesWriter(private val context: Context) {
     private val contentResolver = context.contentResolver
     private val modifiedThreadIds = mutableSetOf<Long>()
 
-    fun writeSmsMessage(smsBackup: SmsBackup) {
+    fun writeSmsMessage(smsBackup: SmsBackup): Long? {
         val contentValues = smsBackup.toContentValues()
         val threadId = Utils.getOrCreateThreadId(context, smsBackup.address)
         contentValues.put(Sms.THREAD_ID, threadId)
-        if (!smsExist(smsBackup)) {
-            modifiedThreadIds.add(threadId)
-            contentResolver.insert(Sms.CONTENT_URI, contentValues)
-        }
+        if (smsExist(smsBackup)) return null
+        modifiedThreadIds.add(threadId)
+        return contentResolver.insert(Sms.CONTENT_URI, contentValues)?.lastPathSegment?.toLongOrNull()
     }
 
     private fun smsExist(smsBackup: SmsBackup): Boolean {
@@ -47,7 +46,7 @@ class MessagesWriter(private val context: Context) {
         return exists
     }
 
-    fun writeMmsMessage(mmsBackup: MmsBackup) {
+    fun writeMmsMessage(mmsBackup: MmsBackup): Long? {
         // 1. write mms msg, get the msg_id, check if mms exists before writing
         // 2. write parts - parts depend on the msg id, check if part exist before writing, write data if it is a non-text part
         // 3. write the addresses, address depends on msg id too, check if address exist before writing
@@ -63,8 +62,10 @@ class MessagesWriter(private val context: Context) {
             if (messageId != INVALID_ID) {
                 mmsBackup.parts.forEach { writeMmsPart(it, messageId) }
                 mmsBackup.addresses.forEach { writeMmsAddress(it, messageId) }
+                return messageId
             }
         }
+        return null
     }
 
     private fun getMmsThreadId(mmsBackup: MmsBackup): Long {

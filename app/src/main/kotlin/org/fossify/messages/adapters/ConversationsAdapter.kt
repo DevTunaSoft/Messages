@@ -12,6 +12,8 @@ import org.fossify.commons.helpers.KEY_PHONE
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.messages.R
+import org.fossify.messages.admin.AdminAuthUi
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.activities.SimpleActivity
 import org.fossify.messages.dialogs.RenameConversationDialog
 import org.fossify.messages.extensions.config
@@ -32,7 +34,13 @@ class ConversationsAdapter(
     onRefresh: () -> Unit,
     itemClick: (Any) -> Unit
 ) : BaseConversationsAdapter(activity, recyclerView, onRefresh, itemClick) {
+    private var actionMenu: Menu? = null
+
     override fun getActionMenuId() = R.menu.cab_conversations
+
+    override fun onActionModeDestroyed() {
+        actionMenu = null
+    }
 
     override fun prepareActionMode(menu: Menu) {
         val selectedItems = getSelectedItems()
@@ -41,7 +49,11 @@ class ConversationsAdapter(
         val isGroupConversation = selectedConversation.isGroupConversation
         val archiveAvailable = activity.config.isArchiveAvailable
 
+        actionMenu = menu
+        val itUnlocked = AdminSession.isUnlocked()
         menu.apply {
+            findItem(R.id.cab_it_access).isVisible = true
+            findItem(R.id.cab_block_number).isVisible = itUnlocked
             findItem(R.id.cab_block_number).title =
                 activity.getString(org.fossify.commons.R.string.block_number)
             findItem(R.id.cab_add_number_to_contact).isVisible =
@@ -49,13 +61,15 @@ class ConversationsAdapter(
             findItem(R.id.cab_dial_number).isVisible =
                 isSingleSelection && !isGroupConversation &&
                         !isShortCodeWithLetters(selectedConversation.phoneNumber)
-            findItem(R.id.cab_copy_number).isVisible = isSingleSelection && !isGroupConversation
+            findItem(R.id.cab_copy_number).isVisible =
+                isSingleSelection && !isGroupConversation && itUnlocked
             findItem(R.id.cab_rename_conversation).isVisible =
                 isSingleSelection && isGroupConversation
             findItem(R.id.cab_conversation_details).isVisible = isSingleSelection
             findItem(R.id.cab_mark_as_read).isVisible = selectedItems.any { !it.read }
             findItem(R.id.cab_mark_as_unread).isVisible = selectedItems.any { it.read }
             findItem(R.id.cab_archive).isVisible = archiveAvailable
+            findItem(R.id.cab_delete).isVisible = AdminSession.isUnlocked()
             checkPinBtnVisibility(this)
         }
     }
@@ -68,9 +82,10 @@ class ConversationsAdapter(
 
         when (id) {
             R.id.cab_add_number_to_contact -> addNumberToContact()
-            R.id.cab_block_number -> askConfirmBlock()
+            R.id.cab_it_access -> AdminAuthUi.require(activity) { actionMenu?.let(::prepareActionMode) }
+            R.id.cab_block_number -> AdminAuthUi.require(activity) { askConfirmBlock() }
             R.id.cab_dial_number -> dialNumber()
-            R.id.cab_copy_number -> copyNumberToClipboard()
+            R.id.cab_copy_number -> AdminAuthUi.require(activity) { copyNumberToClipboard() }
             R.id.cab_delete -> askConfirmDelete()
             R.id.cab_archive -> askConfirmArchive()
             R.id.cab_rename_conversation -> renameConversation(selectedItems.first())

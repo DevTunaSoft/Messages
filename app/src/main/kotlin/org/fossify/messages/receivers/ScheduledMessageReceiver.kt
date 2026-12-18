@@ -63,7 +63,7 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
             }
 
             // delete temporary conversation and message as it's already persisted to the telephony db now
-            context.deleteScheduledMessage(messageId)
+            context.deleteScheduledMessage(messageId, internal = true)
             context.conversationsDB.deleteThreadId(messageId)
             refreshMessages()
             refreshConversations()

@@ -2,6 +2,37 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.jetbrains.kotlin.konan.properties.Properties
 import java.io.FileInputStream
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+// IT admin verifier. The plaintext fleet password is read only from the build
+// environment/property and is never written to a tracked file, generated
+// resource, or commit. Only a salted PBKDF2-HMAC-SHA256 verifier is embedded.
+val itAdminPassword = System.getenv("IT_ADMIN_PASSWORD")
+    ?: project.findProperty("IT_ADMIN_PASSWORD")?.toString()
+val adminVerifierConfigured = !itAdminPassword.isNullOrEmpty()
+val adminVerifierIterations = 210_000
+val adminVerifierSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+val adminVerifierHash = if (adminVerifierConfigured) {
+    val spec = PBEKeySpec(
+        itAdminPassword!!.toCharArray(),
+        adminVerifierSalt,
+        adminVerifierIterations,
+        256,
+    )
+    try {
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    } finally {
+        spec.clearPassword()
+    }
+} else {
+    ByteArray(0)
+}
+fun ByteArray.toAdminHex(): String = joinToString("") { "%02x".format(it) }
+if (!adminVerifierConfigured) {
+    logger.warn("IT_ADMIN_PASSWORD not supplied: IT diagnostics/deletion will be locked.")
+}
 
 plugins {
     alias(libs.plugins.android)
@@ -37,6 +68,10 @@ android {
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
         versionName = project.property("VERSION_NAME").toString()
         versionCode = project.property("VERSION_CODE").toString().toInt()
+        buildConfigField("boolean", "ADMIN_VERIFIER_CONFIGURED", adminVerifierConfigured.toString())
+        buildConfigField("String", "ADMIN_VERIFIER_SALT", "\"${adminVerifierSalt.toAdminHex()}\"")
+        buildConfigField("String", "ADMIN_VERIFIER_HASH", "\"${adminVerifierHash.toAdminHex()}\"")
+        buildConfigField("int", "ADMIN_VERIFIER_ITERATIONS", adminVerifierIterations.toString())
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
         }
@@ -140,6 +175,7 @@ detekt {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(libs.fossify.commons)
     implementation(libs.eventbus)
     implementation(libs.indicator.fast.scroll)

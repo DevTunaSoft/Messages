@@ -11,6 +11,8 @@ import android.telephony.SmsManager
 import android.widget.Toast
 import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.extensions.toast
+import org.fossify.messages.admin.Diagnostics
+import org.fossify.messages.archive.ArchiveStatus
 import org.fossify.messages.extensions.deleteMessage
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.helpers.refreshMessages
@@ -31,8 +33,24 @@ class MmsSentReceiver : SendStatusReceiver() {
                 intent.getIntExtra(SmsManager.EXTRA_MMS_HTTP_STATUS, 0)
             )?.let { msg ->
                 context.toast(msg = msg, length = Toast.LENGTH_LONG)
-            }
+            } ?: context.toast(
+                msg = context.getString(org.fossify.commons.R.string.unknown_error_occurred),
+                length = Toast.LENGTH_LONG
+            )
+            Diagnostics.record(
+                "mms_send_failed",
+                mapOf("result_code" to receiverResultCode.toString())
+            )
             Telephony.Mms.MESSAGE_BOX_FAILED
+        }
+
+        val messageId = uri.lastPathSegment?.toLong() ?: -1L
+        if (messageId != -1L) {
+            ArchiveStatus.update(context, true, messageId, messageBox)
+            Diagnostics.record(
+                "mms_send_result",
+                mapOf("result" to if (receiverResultCode == Activity.RESULT_OK) "sent" else "failed"),
+            )
         }
 
         val values = ContentValues(1).apply {
@@ -47,7 +65,7 @@ class MmsSentReceiver : SendStatusReceiver() {
 
         // In case of resent message, delete original to prevent duplication
         if (originalResentMessageId != -1L) {
-            context.deleteMessage(originalResentMessageId, true)
+            context.deleteMessage(originalResentMessageId, true, internal = true)
         }
 
         val filePath = intent.getStringExtra(EXTRA_FILE_PATH)

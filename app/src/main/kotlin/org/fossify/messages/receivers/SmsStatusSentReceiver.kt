@@ -11,6 +11,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import org.fossify.commons.extensions.getMyContactsCursor
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.messages.admin.Diagnostics
+import org.fossify.messages.archive.ArchiveStatus
 import org.fossify.messages.extensions.getMessageRecipientAddress
 import org.fossify.messages.extensions.getNameFromAddress
 import org.fossify.messages.extensions.getThreadId
@@ -53,6 +55,11 @@ class SmsStatusSentReceiver : SendStatusReceiver() {
                 }
 
                 context.messagesDB.updateType(messageId, type)
+                ArchiveStatus.update(context, false, messageId, type)
+                Diagnostics.record(
+                    "sms_send_result",
+                    mapOf("result" to if (receiverResultCode == Activity.RESULT_OK) "sent" else "failed"),
+                )
                 refreshMessages()
                 refreshConversations()
             }

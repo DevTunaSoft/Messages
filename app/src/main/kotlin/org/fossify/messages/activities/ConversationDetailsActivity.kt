@@ -21,6 +21,7 @@ import org.fossify.commons.extensions.viewBinding
 import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.SimpleContact
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.adapters.ContactsAdapter
 import org.fossify.messages.databinding.ActivityConversationDetailsBinding
 import org.fossify.messages.dialogs.RenameConversationDialog
@@ -74,6 +75,11 @@ class ConversationDetailsActivity : SimpleActivity() {
         setupTopAppBar(binding.conversationDetailsAppbar, NavigationIcon.Arrow)
         updateTextColors(binding.conversationDetailsHolder)
 
+        val itUnlocked = AdminSession.isUnlocked()
+        binding.notificationsHeading.beVisibleIf(itUnlocked)
+        binding.customNotificationsHolder.beVisibleIf(itUnlocked)
+        binding.customNotificationsButton.beVisibleIf(itUnlocked && binding.customNotifications.isChecked)
+
         val primaryColor = getProperPrimaryColor()
         arrayOf(
             binding.notificationsHeading,
@@ -86,10 +92,11 @@ class ConversationDetailsActivity : SimpleActivity() {
 
     private fun setupCustomNotifications() {
         binding.apply {
-            notificationsHeading.beVisible()
-            customNotificationsHolder.beVisible()
+            val itUnlocked = AdminSession.isUnlocked()
+            notificationsHeading.beVisibleIf(itUnlocked)
+            customNotificationsHolder.beVisibleIf(itUnlocked)
             customNotifications.isChecked = config.customNotifications.contains(threadId.toString())
-            customNotificationsButton.beVisibleIf(customNotifications.isChecked)
+            customNotificationsButton.beVisibleIf(itUnlocked && customNotifications.isChecked)
 
             customNotificationsHolder.setOnClickListener {
                 customNotifications.toggle()

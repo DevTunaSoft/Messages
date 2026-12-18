@@ -31,7 +31,7 @@
 
     <application
         android:name=".App"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:appCategory="productivity"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_launcher_name"
@@ -160,6 +160,13 @@
             android:label="@string/conversation_details"
             android:parentActivityName=".activities.ThreadActivity" />
 
+        <activity
+            android:name=".activities.ArchiveActivity"
+            android:configChanges="orientation"
+            android:exported="false"
+            android:label="@string/it_archive_title"
+            android:parentActivityName=".activities.SettingsActivity" />
+
         <service
             android:name=".services.HeadlessSmsSendService"
             android:exported="true"
@@ -209,7 +216,7 @@
 
         <receiver
             android:name=".receivers.MmsReceiver"
-            android:exported="true"
+            android:exported="false"
             android:taskAffinity="com.klinker.android.messaging.MMS_RECEIVED" />
 
         <receiver

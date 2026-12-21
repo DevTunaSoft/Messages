@@ -1,16 +1,19 @@
-MMT Messages is an Android SMS and MMS app being adapted for internal use on MMT Ambulance devices. It is based on Fossify Messages and is intended for managed crew phones.
+MMT Messages is a focused SMS and MMS app being adapted for MMT Ambulance crew phones.
 
-CREW MESSAGING
-Send and receive SMS and MMS, including group messages, as supported by the device and mobile carrier. The app is intended to remain the device's default SMS handler.
+DESIGNED FOR CREW PHONES
+Keep everyday texting straightforward. MMT Messages is based on an Android messaging app and is intended to support SMS, MMS, and group conversations as supported by the device and mobile carrier. It is intended to serve as the phone's default SMS app.
 
-BUILT FOR MANAGED DEVICES
-The project is being tailored for MMT crew devices. The crew experience is intended to stay focused on messaging, with protected settings and selected message actions restricted to crew users. Samsung Knox is expected to support managed deployment and device policy enforcement.
+BUILT FOR MMT'S MANAGED DEVICES
+Unlike a general consumer messaging app, MMT Messages is being tailored for managed crew phones. The goal is a simple crew experience with protected app and device settings kept under IT control. Samsung Knox is expected to support managed deployment and approved device policies.
 
-IT ADMINISTRATION
-Project requirements include protected administrator access for restricted actions and diagnostic log export. Message retention is intended to be at least 90 days unless an administrator deletes messages. The implementation and device policies must be verified before operational use.
+IT-FOCUSED CONTROLS
+Project requirements include restricting crew deletion of messages, retaining messages for at least 90 days unless IT deletes them, and requiring administrator authentication for protected actions. Diagnostic logging is intended to help IT investigate issues, with log export protected by administrator authentication.
 
-PROJECT STATUS
-MMT Messages is an in-progress internal adaptation. Features described as intended or required are not represented as complete until implemented and tested on the target MMT devices. This app is not intended as a public consumer messaging service.
+LEAN BY DESIGN
+Development priorities include clean, maintainable code and low memory use while preserving Android's required SMS/MMS behavior.
+
+IN PROGRESS
+MMT Messages is an internal adaptation under development. The controls and policies described here are project goals, not a claim that every feature is already implemented or verified. Target-device testing and IT review are required before operational deployment.
 
 OPEN-SOURCE FOUNDATION
-Based on Fossify Messages, licensed under GPL-3.0. See the project source and LICENSE for details.
+Based on Fossify Messages and licensed under GPL-3.0. See the project source and LICENSE for details.

@@ -1,1 +1,1 @@
-Open-source and Ad-free SMS/MMS messaging app
+Internal SMS/MMS messaging for MMT Ambulance crew devices

@@ -33,7 +33,7 @@ Crew access to destructive or policy-sensitive actions is intended to be restric
 
 ### Retention and IT diagnostics
 
-Messages are intended to remain on the device for at least 90 days unless an administrator deletes them. Diagnostic logging is intended to help IT investigate app and device issues; exporting those logs should require administrator authentication.
+The intended policy separates crew-facing history from the IT-only on-device archive: crews should have at least 90 days of message history available, while IT should have a separate six-month archive that crews cannot access. This archive is not a backend service. Its implementation and access protections still need to be built and verified. Diagnostic logging is intended to help IT investigate app and device issues; exporting those logs should require administrator authentication.
 
 ### Managed deployment
 
@@ -51,6 +51,10 @@ MMT Messages is being developed with these priorities:
 ## What has changed so far
 
 The repository's project documentation and Android listing metadata have been updated to identify the app as MMT Messages and explain its internal MMT purpose. The underlying app is still being adapted; the project description does not claim that the planned crew restrictions, administrator authentication, retention controls, or Knox enforcement are already complete.
+
+## IT project details
+
+See the [IT Project Overview](docs/MMT_IT_PROJECT_OVERVIEW.md) for the inherited Fossify Messages capabilities, MMT-specific requirements, retention design, security considerations, and current implementation status.
 
 ## Upstream and license
 

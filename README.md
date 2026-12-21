@@ -1,44 +1,32 @@
-# Fossify Messages
-<img alt="Logo" src="graphics/icon.webp" width="120" />
+# MMT Messages
 
-<a href='https://play.google.com/store/apps/details?id=org.fossify.messages'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height=80/></a> <a href="https://f-droid.org/packages/org.fossify.messages/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-en.svg" alt="Get it on F-Droid" height=80/></a> <a href="https://apt.izzysoft.de/fdroid/index/apk/org.fossify.messages"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height=80/></a>
+MMT Messages is an Android SMS and MMS app being adapted for internal use on MMT Ambulance devices. It is based on the Fossify Messages project and is intended to provide crews with a simple, reliable way to text while giving MMT IT control over protected settings and device configuration.
 
-Fossify Messages is your trusted messaging companion, designed to enhance your messaging experience in various ways.
+## Project purpose
 
-**📱 STAY CONNECTED WITH EASE:**  
-With Fossify Messages, you can effortlessly send SMS and MMS messages to stay connected with your loved ones. Enjoy SMS/MMS based group messaging and express yourself with photos, emojis, and quick greetings.
+The app is being tailored for managed crew phones. The crew experience should stay focused on reading and sending messages, with unnecessary settings and message actions removed or restricted. Device deployment and lockdown are expected to be managed through Samsung Knox.
 
-**🚫 BLOCK UNWANTED MESSAGES:**  
-Take control of your messaging experience with a robust blocking feature, easily preventing unwanted messages, even from unknown contacts. You can also export and import blocked numbers for hassle-free backup. Additionally, customize your experience by preventing messages with specific words or phrases from reaching your inbox.
+## Planned crew and administrator controls
 
-**🔒 EFFORTLESS SMS BACKUP:**  
-Say goodbye to worries about losing important messages. Fossify Messages offers convenient SMS backup functionality by allowing you to export and import your messages. This feature ensures that you can easily switch devices without losing your valuable conversations.
+The current project requirements include:
 
-**🚀 LIGHTNING-FAST AND LIGHTWEIGHT:**  
-Despite its powerful features, Fossify Messages boasts a remarkably small app size, making it quick and easy to download and install. Experience speed and efficiency while enjoying the peace of mind that comes with SMS backup.
+- Keep the app as the device's default SMS handler so it can send and receive SMS/MMS.
+- Keep the crew interface minimal and prevent crews from changing protected notification, SIM, and device-related settings.
+- Restrict message deletion by crews and retain messages for at least 90 days unless an administrator deletes them.
+- Require IT administrator authentication for protected actions, including diagnostics export and restricted message actions such as copying a number or blocking a sender.
+- Keep diagnostic logging available to IT, with export hidden behind administrator authentication.
+- Use Knox policies to support managed deployment and enforce the intended device configuration.
 
-**🔐 ENHANCED PRIVACY:**  
-Customize what appears on your lock screen for added privacy. Choose to display only the sender, message content, or nothing at all. Your messages are in your control.
+These are project requirements and design goals. They should not be treated as completed or verified functionality until implemented and tested on the target MMT device configuration.
 
-**🔍 EFFICIENT MESSAGE SEARCH:**  
-Say goodbye to endless scrolling through conversations. Fossify Messages simplifies message retrieval with a quick and efficient search feature. Find what you need, when you need it.
+## Development priorities
 
-**🌈 MODERN DESIGN & USER-FRIENDLY INTERFACE:**  
-Enjoy a clean, modern design with a user-friendly interface. The app features a material design and a dark theme option, providing a visually appealing and comfortable user experience.
+Changes should remain clean, lean, and easy to maintain, with low memory use on crew phones. Preserve necessary SMS/MMS behavior and Android default-SMS requirements while limiting the surface area exposed to crews. Review protected actions and Android/Knox interactions for functional and security gaps before deployment.
 
-**🌐 OPEN-SOURCE TRANSPARENCY:**  
-Your privacy is a top priority. Fossify Messages operates without requiring an internet connection, guaranteeing message security and stability. Our app is completely free of ads and does not request unnecessary permissions. Moreover, it is fully open-source, providing you with peace of mind, as you have access to the source code for security and privacy audits.
+## Project status
 
-Make the switch to Fossify Messages and experience messaging the way it should be – private, efficient, and user-friendly. Download now and join our community committed to safeguarding your messaging experience.
+This repository is an in-progress internal adaptation. It is not a public crew download or a statement that the listed controls have already shipped. Deployment, retention behavior, administrator authentication, Knox configuration, and security review must be verified before operational use.
 
-➡️ Explore more Fossify apps: https://www.fossify.org<br>
-➡️ Open-Source Code: https://www.github.com/FossifyOrg<br>
-➡️ Join the community on Reddit: https://www.reddit.com/r/Fossify<br>
-➡️ Connect on Telegram: https://t.me/Fossify
+## Upstream project
 
-<div align="center">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_en-US.png" width="30%">
-</div>
-
+This project is based on [Fossify Messages](https://github.com/FossifyOrg/Messages), an open-source SMS/MMS application licensed under GPL-3.0. See [LICENSE](LICENSE) for the applicable license terms.

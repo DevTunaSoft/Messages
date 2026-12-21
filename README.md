@@ -1,32 +1,61 @@
 # MMT Messages
 
-MMT Messages is an Android SMS and MMS app being adapted for internal use on MMT Ambulance devices. It is based on the Fossify Messages project and is intended to provide crews with a simple, reliable way to text while giving MMT IT control over protected settings and device configuration.
+**Simple, managed SMS and MMS for MMT Ambulance crew devices.**
 
-## Project purpose
+MMT Messages is an Android messaging app being adapted for MMT Ambulance's managed crew phones. It builds on the Fossify Messages open-source SMS/MMS application and is being shaped around a practical goal: make routine crew texting straightforward while keeping administrative settings and sensitive actions under IT control.
 
-The app is being tailored for managed crew phones. The crew experience should stay focused on reading and sending messages, with unnecessary settings and message actions removed or restricted. Device deployment and lockdown are expected to be managed through Samsung Knox.
+> **Project status:** This is an in-progress adaptation. The MMT controls and policies below describe the approved project direction; they are not all implemented or verified yet.
 
-## Planned crew and administrator controls
+## Why MMT Messages
 
-The current project requirements include:
+Crew phones need dependable everyday texting without exposing a large set of settings that crews do not need to manage. MMT Messages is intended to provide a focused SMS/MMS experience that fits MMT's managed-device environment and supports a consistent configuration across issued phones.
 
-- Keep the app as the device's default SMS handler so it can send and receive SMS/MMS.
-- Keep the crew interface minimal and prevent crews from changing protected notification, SIM, and device-related settings.
-- Restrict message deletion by crews and retain messages for at least 90 days unless an administrator deletes them.
-- Require IT administrator authentication for protected actions, including diagnostics export and restricted message actions such as copying a number or blocking a sender.
-- Keep diagnostic logging available to IT, with export hidden behind administrator authentication.
-- Use Knox policies to support managed deployment and enforce the intended device configuration.
+## Crew messaging
 
-These are project requirements and design goals. They should not be treated as completed or verified functionality until implemented and tested on the target MMT device configuration.
+The app is based on an SMS/MMS messaging app and is intended to support the normal Android messaging workflow:
 
-## Development priorities
+- Read and send SMS and MMS, including group conversations, subject to Android and carrier support.
+- Use the app as the phone's default SMS handler.
+- Keep the crew-facing experience focused on conversations and essential message actions.
+- Avoid unnecessary prompts, settings, and controls that make routine texting harder.
 
-Changes should remain clean, lean, and easy to maintain, with low memory use on crew phones. Preserve necessary SMS/MMS behavior and Android default-SMS requirements while limiting the surface area exposed to crews. Review protected actions and Android/Knox interactions for functional and security gaps before deployment.
+## MMT-specific management goals
 
-## Project status
+The adaptation is being designed around requirements that are different from a general consumer texting app:
 
-This repository is an in-progress internal adaptation. It is not a public crew download or a statement that the listed controls have already shipped. Deployment, retention behavior, administrator authentication, Knox configuration, and security review must be verified before operational use.
+### Focused crew access
 
-## Upstream project
+Crew members should be able to use messages without changing protected app or device configuration. Settings related to notifications, SIM, and device administration are intended to remain under IT control.
 
-This project is based on [Fossify Messages](https://github.com/FossifyOrg/Messages), an open-source SMS/MMS application licensed under GPL-3.0. See [LICENSE](LICENSE) for the applicable license terms.
+### Protected message actions
+
+Crew access to destructive or policy-sensitive actions is intended to be restricted. This includes preventing crew deletion of messages and placing actions such as copying a phone number or blocking a sender behind IT administrator authentication.
+
+### Retention and IT diagnostics
+
+Messages are intended to remain on the device for at least 90 days unless an administrator deletes them. Diagnostic logging is intended to help IT investigate app and device issues; exporting those logs should require administrator authentication.
+
+### Managed deployment
+
+Samsung Knox is expected to support deployment and enforcement of the approved device configuration. App behavior and Knox policy must be reviewed together on the target MMT devices.
+
+## Design and engineering priorities
+
+MMT Messages is being developed with these priorities:
+
+- **Lean and efficient:** keep code straightforward and minimize memory use on crew phones.
+- **Reliable Android messaging:** preserve the permissions, roles, and system behavior required for an Android default SMS app.
+- **Controlled access:** make protected settings and actions available to authorized IT staff while keeping the crew workflow simple.
+- **Reviewable security:** verify access control, retention behavior, logging, and Knox interactions before operational deployment.
+
+## What has changed so far
+
+The repository's project documentation and Android listing metadata have been updated to identify the app as MMT Messages and explain its internal MMT purpose. The underlying app is still being adapted; the project description does not claim that the planned crew restrictions, administrator authentication, retention controls, or Knox enforcement are already complete.
+
+## Upstream and license
+
+MMT Messages is based on [Fossify Messages](https://github.com/FossifyOrg/Messages). The upstream project is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for the license that applies to this repository.
+
+---
+
+**Intended audience:** MMT Ambulance IT and authorized internal stakeholders. This repository describes an internal project and is not a public crew download or a deployment-ready security certification.

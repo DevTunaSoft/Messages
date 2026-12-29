@@ -1,6 +1,7 @@
 package org.fossify.messages
 
 import android.database.ContentObserver
+import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +15,9 @@ import org.fossify.messages.archive.MessageArchive
 import org.fossify.messages.extensions.rescheduleAllScheduledMessages
 import org.fossify.messages.helpers.CrewMessageRetention
 import org.fossify.messages.helpers.MessagingCache
+import java.io.File
+
+const val EXPORT_FILE_MAX_AGE_MILLIS = 60L * 60 * 1000
 
 class App : FossifyApp() {
     override val isAppLockFeatureAvailable = true
@@ -37,7 +41,9 @@ class App : FossifyApp() {
         ensureBackgroundThread {
             rescheduleAllScheduledMessages()
             MessageArchive.pruneIfDue(this)
+            MessageArchive.reconcile(this)
             CrewMessageRetention.cleanup(this)
+            cleanupOldExportFiles(this)
         }
     }
 
@@ -45,6 +51,18 @@ class App : FossifyApp() {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
             MessagingCache.namePhoto.evictAll()
             MessagingCache.participantsCache.evictAll()
+        }
+    }
+}
+
+/** Removes export files older than one hour so temporary exports do not accumulate. */
+private fun cleanupOldExportFiles(context: Context) {
+    val exportDir = File(context.cacheDir, "archive")
+    if (!exportDir.exists()) return
+    val cutoff = System.currentTimeMillis() - EXPORT_FILE_MAX_AGE_MILLIS
+    exportDir.listFiles()?.forEach { file ->
+        if (file.extension == "zip" && file.lastModified() < cutoff) {
+            file.delete()
         }
     }
 }

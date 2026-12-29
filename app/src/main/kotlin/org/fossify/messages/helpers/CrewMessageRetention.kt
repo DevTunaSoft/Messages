@@ -8,7 +8,7 @@ import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.messagesDB
 
-/** Removes crew-visible messages after 30 days. The IT archive is a separate store. */
+/** Removes crew-visible messages after 90 days. The IT archive is a separate store. */
 object CrewMessageRetention {
     const val RETENTION_DAYS = 90
     private const val DAY_MILLIS = 24L * 60 * 60 * 1000
@@ -23,16 +23,16 @@ object CrewMessageRetention {
             return
         }
 
-        val cutoffMillis = cutoffMillis(nowMillis)
-        val cutoffSeconds = (cutoffMillis / 1000L).toInt()
+        val crewCutoffMillis = cutoffMillis(nowMillis)
+        val crewCutoffSeconds = (crewCutoffMillis / 1000L).toInt()
         runCatching {
             val smsDeleted = context.contentResolver.delete(
-                Sms.CONTENT_URI, "${Sms.DATE} < ?", arrayOf(cutoffMillis.toString())
+                Sms.CONTENT_URI, "${Sms.DATE} < ?", arrayOf(crewCutoffMillis.toString())
             )
             val mmsDeleted = context.contentResolver.delete(
-                Mms.CONTENT_URI, "${Mms.DATE} < ?", arrayOf(cutoffSeconds.toString())
+                Mms.CONTENT_URI, "${Mms.DATE} < ?", arrayOf(crewCutoffSeconds.toString())
             )
-            val dbDeleted = context.messagesDB.deleteOlderThan(cutoffSeconds)
+            val dbDeleted = context.messagesDB.deleteOlderThan(crewCutoffSeconds)
             val emptyConversations = context.conversationsDB.deleteEmptyConversations()
             config.lastCrewRetentionCheckMillis = nowMillis
             Diagnostics.record(

@@ -2,6 +2,8 @@ package org.fossify.messages.activities
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
@@ -34,6 +36,7 @@ import org.fossify.commons.helpers.isQPlus
 import org.fossify.commons.helpers.isTiramisuPlus
 import org.fossify.commons.models.RadioItem
 import org.fossify.messages.R
+import org.fossify.messages.admin.AdminAuth
 import org.fossify.messages.admin.AdminAuthUi
 import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.admin.DeletionPolicy
@@ -55,9 +58,12 @@ import kotlin.system.exitProcess
 
 class SettingsActivity : SimpleActivity() {
     private var blockedNumbersAtPause = -1
-    private var itUnlocked = false
-    private var itAccessDialog: AlertDialog? = null
+    private var authDialog: AlertDialog? = null
     private var recycleBinMessages = 0
+
+    companion object {
+        const val EXPIRY_GRACE_MILLIS = 5_000L
+    }
     private val messagesFileType = "application/json"
     private val messageImportFileTypes = buildList {
         add("application/json")
@@ -103,7 +109,7 @@ class SettingsActivity : SimpleActivity() {
         super.onResume()
         setupTopAppBar(binding.settingsAppbar, NavigationIcon.Arrow)
 
-        if (AdminSession.isUnlocked() || itUnlocked) {
+        if (AdminSession.isUnlocked()) {
             binding.settingsNestedScrollview.beVisible()
             setupAll()
             if (
@@ -111,9 +117,19 @@ class SettingsActivity : SimpleActivity() {
             ) {
                 refreshConversations()
             }
-        } else if (itAccessDialog?.isShowing != true) {
+            scheduleSettingsExpiryRefresh()
+        } else if (authDialog?.isShowing != true) {
             showItAccessDialog()
         }
+    }
+
+    private fun scheduleSettingsExpiryRefresh() {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!isFinishing && !isDestroyed && AdminSession.currentToken() == null) {
+                binding.settingsNestedScrollview.beGone()
+                showItAccessDialog()
+            }
+        }, AdminAuth.DEFAULT_SESSION_TIMEOUT_MILLIS + EXPIRY_GRACE_MILLIS)
     }
 
     private fun setupAll() {
@@ -171,17 +187,17 @@ class SettingsActivity : SimpleActivity() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (AdminSession.unlock(input.text.toString().toCharArray())) {
-                    itUnlocked = true
                     input.text?.clear()
                     dialog.dismiss()
                     binding.settingsNestedScrollview.beVisible()
                     setupAll()
+                    scheduleSettingsExpiryRefresh()
                 } else {
                     input.error = getString(R.string.it_access_wrong_password)
                 }
             }
         }
-        itAccessDialog = dialog
+        authDialog = dialog
         dialog.show()
     }
 
@@ -277,15 +293,19 @@ class SettingsActivity : SimpleActivity() {
 
     private fun setupMessagesExport() {
         binding.settingsExportMessagesHolder.setOnClickListener {
-            exportMessagesDialog = ExportMessagesDialog(this) { fileName ->
-                saveDocument.launch("$fileName.json")
+            AdminAuthUi.require(this) {
+                exportMessagesDialog = ExportMessagesDialog(this) { fileName ->
+                    saveDocument.launch("$fileName.json")
+                }
             }
         }
     }
 
     private fun setupMessagesImport() {
         binding.settingsImportMessagesHolder.setOnClickListener {
-            getContent.launch(messageImportFileTypes.toTypedArray())
+            AdminAuthUi.require(this) {
+                getContent.launch(messageImportFileTypes.toTypedArray())
+            }
         }
     }
 
@@ -293,7 +313,6 @@ class SettingsActivity : SimpleActivity() {
         super.onPause()
         blockedNumbersAtPause = getBlockedNumbers().hashCode()
         AdminSession.lock()
-        itUnlocked = false
     }
 
     private fun setupCustomizeColors() = binding.apply {

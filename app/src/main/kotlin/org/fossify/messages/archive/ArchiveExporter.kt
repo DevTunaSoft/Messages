@@ -1,10 +1,14 @@
 package org.fossify.messages.archive
 
 import android.content.Context
+import org.fossify.messages.admin.AdminSession
+import org.fossify.messages.admin.AdminToken
+import org.fossify.messages.admin.DeletionPolicy
 import org.fossify.messages.admin.Diagnostics
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -13,18 +17,23 @@ object ArchiveExporter {
     private const val BUFFER = 64 * 1024
     private const val ENTRIES = "attachments"
 
-    fun exportZip(context: Context, records: List<ArchivedMessage>): File? = runCatching {
-        val dir = File(context.cacheDir, "archive").apply { mkdirs() }
-        val out = File(dir, "archive-export.zip")
-        ZipOutputStream(FileOutputStream(out)).use { zip ->
-            writeText(zip, records)
-            writeAttachments(zip, context, records)
+    /** Requires a live IT admin token before producing any export file.
+     * Uses an unpredictable filename to prevent guessing attacks. */
+    fun exportZip(context: Context, records: List<ArchivedMessage>, token: AdminToken? = null): File? {
+        if (!DeletionPolicy.instance.canDelete(token)) return null
+        return runCatching {
+            val dir = File(context.cacheDir, "archive").apply { mkdirs() }
+            val out = File(dir, "archive-export-${UUID.randomUUID().toString()}.zip")
+            ZipOutputStream(FileOutputStream(out)).use { zip ->
+                writeText(zip, records)
+                writeAttachments(zip, context, records)
+            }
+            Diagnostics.record("it_archive_export", mapOf("records" to records.size.toString()))
+            out
+        }.getOrElse {
+            Diagnostics.record("archive_export_failed", mapOf("reason" to it.javaClass.simpleName))
+            null
         }
-        Diagnostics.record("it_archive_export", mapOf("records" to records.size.toString()))
-        out
-    }.getOrElse {
-        Diagnostics.record("archive_export_failed", mapOf("reason" to it.javaClass.simpleName))
-        null
     }
 
     private fun writeText(zip: ZipOutputStream, records: List<ArchivedMessage>) {

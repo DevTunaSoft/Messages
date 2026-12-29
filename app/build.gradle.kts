@@ -190,3 +190,23 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     detektPlugins(libs.compose.detekt)
 }
+
+project.afterEvaluate {
+    val releaseTask = tasks.named("assembleFossRelease") {
+        dependsOn(tasks.named("verifyReleaseVerifier"))
+    }
+    val gplayReleaseTask = tasks.named("assembleGplayRelease") {
+        dependsOn(tasks.named("verifyReleaseVerifier"))
+    }
+}
+
+tasks.register("verifyReleaseVerifier") {
+    doLast {
+        if (!adminVerifierConfigured) {
+            throw GradleException(
+                "IT_ADMIN_PASSWORD is required for release builds. " +
+                    "Set the IT_ADMIN_PASSWORD environment variable or Gradle property before building release."
+            )
+        }
+    }
+}

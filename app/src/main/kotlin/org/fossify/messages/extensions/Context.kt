@@ -972,6 +972,8 @@ fun Context.emptyMessagesRecycleBinForConversation(threadId: Long) {
 }
 
 fun Context.restoreAllMessagesFromRecycleBinForConversation(threadId: Long) {
+    if (!DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_conversation_empty")) return
     messagesDB.deleteThreadMessagesFromRecycleBin(threadId)
 }
 
@@ -984,6 +986,8 @@ fun Context.moveMessageToRecycleBin(id: Long) {
 }
 
 fun Context.restoreMessageFromRecycleBin(id: Long) {
+    if (!DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_message_empty")) return
     try {
         messagesDB.deleteFromRecycleBin(id)
     } catch (e: Exception) {
@@ -1219,6 +1223,8 @@ fun Context.saveSmsDraft(body: String, threadId: Long) {
 }
 
 fun Context.deleteSmsDraft(threadId: Long) {
+    if (!DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "sms_draft")) return
     try {
         draftsDB.delete(threadId)
     } catch (e: Exception) {
@@ -1375,6 +1381,8 @@ fun Context.updateScheduledMessagesThreadId(messages: List<Message>, newThreadId
 }
 
 fun Context.clearExpiredScheduledMessages(threadId: Long, messagesToDelete: List<Message>? = null) {
+    if (!DeletionPolicy.instance
+        .requireDeletionAllowed(AdminSession.currentToken(), "scheduled_message_cleanup")) return
     val messages = messagesToDelete ?: messagesDB.getScheduledThreadMessages(threadId)
     val cutoff = System.currentTimeMillis() - 1.minutes.inWholeMilliseconds
 

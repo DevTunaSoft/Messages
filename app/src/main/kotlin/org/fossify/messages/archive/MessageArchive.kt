@@ -1,21 +1,28 @@
 package org.fossify.messages.archive
 
 import android.content.Context
+import android.provider.Telephony.Mms
+import android.provider.Telephony.Sms
 import androidx.sqlite.db.SimpleSQLiteQuery
 import org.fossify.messages.admin.AdminSession
+import org.fossify.messages.admin.AdminToken
 import org.fossify.messages.admin.DeletionPolicy
 import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.extensions.archiveDB
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.getMMS
+import org.fossify.messages.extensions.getMessages
 import org.fossify.messages.models.Message
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * App-private SMS/MMS archive. Capturing is explicit and idempotent, runs on the
  * caller's background thread, and streams attachments without loading them whole.
  * Only the IT area can query, export or delete records.
  */
+@Suppress("TooManyFunctions")
 object MessageArchive {
     private const val RETENTION_DAYS = 183
     private const val DAY_MILLIS = 24L * 60 * 60 * 1000
@@ -132,23 +139,27 @@ object MessageArchive {
         }
     }
 
-    fun list(context: Context, term: String = ""): List<ArchivedMessage> = runCatching {
-        val dao = context.archiveDB.dao()
-        if (term.isBlank()) {
-            dao.latest(MAX_LISTED)
-        } else {
-            val pattern = "%$term%"
-            dao.search(
-                SimpleSQLiteQuery(
-                    "SELECT * FROM archived_messages WHERE body LIKE ? OR participants LIKE ? " +
-                        "ORDER BY dateMillis DESC LIMIT ?",
-                    arrayOf<Any>(pattern, pattern, MAX_LISTED),
-                ),
-            )
+    /** Requires a live IT token; returns no records without one. */
+    fun list(context: Context, term: String = "", token: AdminToken? = null): List<ArchivedMessage> {
+        if (!DeletionPolicy.instance.canDelete(token)) return emptyList()
+        return runCatching {
+            val dao = context.archiveDB.dao()
+            if (term.isBlank()) {
+                dao.latest(MAX_LISTED)
+            } else {
+                val pattern = "%$term%"
+                dao.search(
+                    SimpleSQLiteQuery(
+                        "SELECT * FROM archived_messages WHERE body LIKE ? OR participants LIKE ? " +
+                            "ORDER BY dateMillis DESC LIMIT ?",
+                        arrayOf<Any>(pattern, pattern, MAX_LISTED),
+                    ),
+                )
+            }
+        }.getOrElse {
+            Diagnostics.record("archive_query_failed", mapOf("reason" to it.javaClass.simpleName))
+            emptyList()
         }
-    }.getOrElse {
-        Diagnostics.record("archive_query_failed", mapOf("reason" to it.javaClass.simpleName))
-        emptyList()
     }
 
     /** Requires a live IT token; logs only the number of records, never their content. */
@@ -176,5 +187,62 @@ object MessageArchive {
         }
         Diagnostics.record("it_archive_delete", mapOf("records" to deleted.toString()))
         return deleted
+    }
+
+    private val reconciling = AtomicBoolean(false)
+    private const val RECONCILE_BATCH_SIZE = 200
+
+    /** Bounded reconciliation pass: captures provider messages missing from the archive.
+     * Safe to call multiple times; only one reconciliation runs at a time. */
+    @Suppress("TooGenericExceptionCaught")
+    fun reconcile(context: Context) {
+        if (!reconciling.compareAndSet(false, true)) return
+        try {
+            val dao = context.archiveDB.dao()
+            processReconcileBatches(context, dao)
+        } catch (e: Exception) {
+            Diagnostics.record("archive_reconcile_failed", mapOf("reason" to e.javaClass.simpleName))
+        } finally {
+            reconciling.set(false)
+        }
+    }
+
+    private fun processReconcileBatches(context: Context, dao: ArchiveDao) {
+        var offset = 0L
+        var reconciled = 0
+        var moreBatches = true
+        while (moreBatches) {
+            val smsBatch = context.getMessages(
+                0L, includeScheduledMessages = false, limit = RECONCILE_BATCH_SIZE.toInt()
+            )
+            val mmsBatch = context.getMMS(
+                sortOrder = "${Sms.DATE} DESC LIMIT $RECONCILE_BATCH_SIZE OFFSET $offset"
+            )
+            val batch = (smsBatch + mmsBatch).distinctBy { key(it) }
+            if (batch.isEmpty()) {
+                moreBatches = false
+            } else {
+                val newlyCaptured = batchForEachCapture(context, dao, batch)
+                reconciled += newlyCaptured
+                if (batch.size < RECONCILE_BATCH_SIZE) {
+                    moreBatches = false
+                } else {
+                    offset += RECONCILE_BATCH_SIZE
+                }
+            }
+        }
+        Diagnostics.record("archive_reconcile", mapOf("captured" to reconciled.toString()))
+    }
+
+    private fun batchForEachCapture(context: Context, dao: ArchiveDao, batch: List<Message>): Int {
+        var captured = 0
+        batch.forEach { message ->
+            val k = key(message)
+            if (dao.contains(k) == 0) {
+                capture(context, message)
+                captured++
+            }
+        }
+        return captured
     }
 }

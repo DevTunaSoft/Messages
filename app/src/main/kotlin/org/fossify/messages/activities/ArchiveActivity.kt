@@ -68,7 +68,7 @@ class ArchiveActivity : SimpleActivity() {
         val term = searchField.text.toString()
         ensureBackgroundThread {
             MessageArchive.pruneIfDue(this)
-            val found = MessageArchive.list(this, term)
+            val found = MessageArchive.list(this, term, AdminSession.currentToken())
             val failures = Diagnostics.hasArchiveFailures()
             runOnUiThread {
                 records = found
@@ -105,7 +105,7 @@ class ArchiveActivity : SimpleActivity() {
             return
         }
         ensureBackgroundThread {
-            val file = ArchiveExporter.exportZip(this, selected)
+            val file = ArchiveExporter.exportZip(this, selected, AdminSession.currentToken())
             runOnUiThread {
                 if (file == null) {
                     toast(org.fossify.commons.R.string.unknown_error_occurred)

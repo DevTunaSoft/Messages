@@ -7,7 +7,6 @@ import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.extensions.addBlockedNumber
 import org.fossify.commons.extensions.copyToClipboard
 import org.fossify.commons.extensions.launchActivityIntent
-import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.helpers.KEY_PHONE
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.views.MyRecyclerView
@@ -16,6 +15,7 @@ import org.fossify.messages.admin.AdminAuthUi
 import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.activities.SimpleActivity
 import org.fossify.messages.dialogs.RenameConversationDialog
+import org.fossify.messages.extensions.cancelMessageNotification
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.dialNumber
@@ -183,7 +183,7 @@ class ConversationsAdapter(
             currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
         conversationsToRemove.forEach {
             activity.updateConversationArchivedStatus(it.threadId, true)
-            activity.notificationManager.cancel(it.threadId.hashCode())
+            activity.cancelMessageNotification(it.threadId)
         }
 
         val newList = try {
@@ -214,7 +214,7 @@ class ConversationsAdapter(
             currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
         conversationsToRemove.forEach {
             activity.deleteConversation(it.threadId)
-            activity.notificationManager.cancel(it.threadId.hashCode())
+            activity.cancelMessageNotification(it.threadId)
         }
 
         val newList = try {

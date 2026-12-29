@@ -12,6 +12,7 @@ import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.archive.MessageArchive
 import org.fossify.messages.extensions.rescheduleAllScheduledMessages
+import org.fossify.messages.helpers.CrewMessageRetention
 import org.fossify.messages.helpers.MessagingCache
 
 class App : FossifyApp() {
@@ -36,6 +37,7 @@ class App : FossifyApp() {
         ensureBackgroundThread {
             rescheduleAllScheduledMessages()
             MessageArchive.pruneIfDue(this)
+            CrewMessageRetention.cleanup(this)
         }
     }
 

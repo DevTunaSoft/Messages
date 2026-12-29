@@ -124,6 +124,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getLong(LAST_ARCHIVE_PRUNE_MILLIS, 0L)
         set(value) = prefs.edit().putLong(LAST_ARCHIVE_PRUNE_MILLIS, value).apply()
 
+    var lastCrewRetentionCheckMillis: Long
+        get() = prefs.getLong(LAST_CREW_RETENTION_CHECK_MILLIS, 0L)
+        set(value) = prefs.edit().putLong(LAST_CREW_RETENTION_CHECK_MILLIS, value).apply()
+
     var isArchiveAvailable: Boolean
         get() = prefs.getBoolean(IS_ARCHIVE_AVAILABLE, true)
         set(isArchiveAvailable) = prefs.edit().putBoolean(IS_ARCHIVE_AVAILABLE, isArchiveAvailable)

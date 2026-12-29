@@ -57,11 +57,11 @@ import org.fossify.messages.helpers.Config
 import org.fossify.messages.helpers.FILE_SIZE_NONE
 import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.admin.DeletionPolicy
-import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.helpers.MAX_MESSAGE_LENGTH
 import org.fossify.messages.helpers.MESSAGES_LIMIT
 import org.fossify.messages.helpers.MessagingCache
 import org.fossify.messages.helpers.NotificationHelper
+import org.fossify.messages.helpers.NotificationReminder
 import org.fossify.messages.helpers.ShortcutHelper
 import org.fossify.messages.helpers.generateRandomId
 import org.fossify.messages.interfaces.AttachmentsDao
@@ -106,6 +106,11 @@ val Context.draftsDB: DraftsDao
 
 val Context.notificationHelper
     get() = NotificationHelper(this)
+
+fun Context.cancelMessageNotification(threadId: Long) {
+    notificationManager.cancel(threadId.hashCode())
+    NotificationReminder.cancel(this, threadId)
+}
 
 val Context.messagingUtils
     get() = MessagingUtils(this)
@@ -946,13 +951,6 @@ fun Context.deleteConversation(threadId: Long, internal: Boolean = false) {
     if(shortcutHelper.getShortcut(threadId) != null) {
         shortcutHelper.removeShortcutForThread(threadId)
     }
-}
-
-fun Context.checkAndDeleteOldRecycleBinMessages(callback: (() -> Unit)? = null) {
-    // Retention policy: records are kept indefinitely until IT explicitly deletes them.
-    // No periodic automatic destruction is permitted.
-    Diagnostics.record("retention_check_skipped")
-    callback?.invoke()
 }
 
 fun Context.emptyMessagesRecycleBin() {

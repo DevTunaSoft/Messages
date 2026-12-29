@@ -23,6 +23,7 @@ import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.activities.ThreadActivity
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.shortcutHelper
+import org.fossify.messages.helpers.NotificationReminder
 import org.fossify.messages.messaging.isShortCodeWithLetters
 
 import org.fossify.messages.receivers.DirectReplyReceiver
@@ -168,6 +169,7 @@ class NotificationHelper(private val context: Context) {
                 context.shortcutHelper.reportReceiveMessageUsage(threadId)
             }
         }
+        NotificationReminder.schedule(context, threadId)
     }
 
     @SuppressLint("NewApi")

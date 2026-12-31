@@ -9,7 +9,10 @@ import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.helpers.isUpsideDownCakePlus
+import org.fossify.messages.R
 import org.fossify.messages.activities.SimpleActivity
+import org.fossify.messages.archive.ArchiveImporter
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.dialogs.ImportMessagesDialog
 import org.fossify.messages.extensions.config
 import org.fossify.messages.models.BackupType
@@ -29,6 +32,10 @@ class MessagesImporter(private val activity: SimpleActivity) {
     private var messagesFailed = 0
 
     fun importMessages(uri: Uri) {
+        if (!AdminSession.isUnlocked()) {
+            activity.toast(R.string.it_access_title)
+            return
+        }
         try {
             val fileType = activity.contentResolver.getType(uri).orEmpty()
             val isXml =
@@ -81,22 +88,14 @@ class MessagesImporter(private val activity: SimpleActivity) {
     }
 
     fun restoreMessages(messagesBackup: List<MessagesBackup>, callback: (ImportResult) -> Unit) {
+        if (!AdminSession.isUnlocked()) {
+            activity.toast(R.string.it_access_title)
+            callback.invoke(ImportResult.IMPORT_FAIL)
+            return
+        }
         ensureBackgroundThread {
             try {
-                messagesBackup.forEach { message ->
-                    try {
-                        if (message.backupType == BackupType.SMS && config.importSms) {
-                            messageWriter.writeSmsMessage(message as SmsBackup)
-                            messagesImported++
-                        } else if (message.backupType == BackupType.MMS && config.importMms) {
-                            messageWriter.writeMmsMessage(message as MmsBackup)
-                            messagesImported++
-                        }
-                    } catch (e: Exception) {
-                        activity.showErrorToast(e)
-                        messagesFailed++
-                    }
-                }
+                messagesBackup.forEach(::importOne)
 
                 messageWriter.fixConversationDates()
                 refreshConversations()
@@ -112,6 +111,23 @@ class MessagesImporter(private val activity: SimpleActivity) {
                     else -> ImportResult.IMPORT_OK
                 }
             )
+        }
+    }
+
+    private fun importOne(message: MessagesBackup) {
+        try {
+            if (message.backupType == BackupType.SMS && config.importSms) {
+                val id = messageWriter.writeSmsMessage(message as SmsBackup)
+                if (id != null) ArchiveImporter.captureFromProvider(activity, false, id)
+                messagesImported++
+            } else if (message.backupType == BackupType.MMS && config.importMms) {
+                val id = messageWriter.writeMmsMessage(message as MmsBackup)
+                if (id != null) ArchiveImporter.captureFromProvider(activity, true, id)
+                messagesImported++
+            }
+        } catch (e: Exception) {
+            activity.showErrorToast(e)
+            messagesFailed++
         }
     }
 

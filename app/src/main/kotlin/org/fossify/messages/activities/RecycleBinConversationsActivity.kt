@@ -11,6 +11,7 @@ import org.fossify.commons.extensions.hideKeyboard
 import org.fossify.commons.extensions.viewBinding
 import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.R
 import org.fossify.messages.adapters.RecycleBinConversationsAdapter
 import org.fossify.messages.databinding.ActivityRecycleBinConversationsBinding
@@ -69,7 +70,7 @@ class RecycleBinConversationsActivity : SimpleActivity() {
 
     private fun updateOptionsMenu(conversations: ArrayList<Conversation>) {
         binding.recycleBinToolbar.menu.apply {
-            findItem(R.id.empty_recycle_bin).isVisible = conversations.isNotEmpty()
+            findItem(R.id.empty_recycle_bin).isVisible = conversations.isNotEmpty() && AdminSession.isUnlocked()
         }
     }
 

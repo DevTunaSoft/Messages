@@ -11,6 +11,7 @@
     <uses-permission android:name="android.provider.Telephony.SMS_RECEIVED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -31,7 +32,7 @@
 
     <application
         android:name=".App"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:appCategory="productivity"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_launcher_name"
@@ -51,14 +52,14 @@
         <activity
             android:name=".activities.RecycleBinConversationsActivity"
             android:configChanges="orientation"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/recycle_bin"
             android:parentActivityName=".activities.MainActivity" />
 
         <activity
             android:name=".activities.ArchivedConversationsActivity"
             android:configChanges="orientation"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/archived_conversations"
             android:parentActivityName=".activities.MainActivity" />
 
@@ -160,6 +161,13 @@
             android:label="@string/conversation_details"
             android:parentActivityName=".activities.ThreadActivity" />
 
+        <activity
+            android:name=".activities.ArchiveActivity"
+            android:configChanges="orientation"
+            android:exported="false"
+            android:label="@string/it_archive_title"
+            android:parentActivityName=".activities.SettingsActivity" />
+
         <service
             android:name=".services.HeadlessSmsSendService"
             android:exported="true"
@@ -209,11 +217,15 @@
 
         <receiver
             android:name=".receivers.MmsReceiver"
-            android:exported="true"
+            android:exported="false"
             android:taskAffinity="com.klinker.android.messaging.MMS_RECEIVED" />
 
         <receiver
             android:name=".receivers.MarkAsReadReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
+            android:name=".receivers.NotificationReminderReceiver"
             android:enabled="true"
             android:exported="false" />
 

@@ -11,6 +11,7 @@ import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.extensions.*
+import org.fossify.messages.archive.MessageArchive
 import org.fossify.messages.helpers.REPLY
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_NUMBER
@@ -45,6 +46,7 @@ class DirectReplyReceiver : BroadcastReceiver() {
                     ).lastOrNull()
                     if (message != null) {
                         context.messagesDB.insertOrUpdate(message)
+                        MessageArchive.capture(context, message)
                         messageId = message.id
 
                         context.updateLastConversationMessage(threadId)

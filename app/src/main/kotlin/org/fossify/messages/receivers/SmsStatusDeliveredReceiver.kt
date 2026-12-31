@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Telephony.Sms
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.messages.admin.Diagnostics
+import org.fossify.messages.archive.ArchiveStatus
 import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.extensions.messagingUtils
 import org.fossify.messages.helpers.refreshMessages
@@ -92,6 +94,8 @@ class SmsStatusDeliveredReceiver : SendStatusReceiver() {
             ensureBackgroundThread {
                 if (status != Sms.Sent.STATUS_NONE) {
                     context.messagesDB.updateStatus(messageId, status)
+                    ArchiveStatus.update(context, false, messageId, status)
+                    Diagnostics.record("sms_delivery", mapOf("result" to "delivered"))
                 }
                 refreshMessages()
             }

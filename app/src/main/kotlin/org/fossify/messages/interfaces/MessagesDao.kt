@@ -92,6 +92,9 @@ interface MessagesDao {
     @Query("DELETE FROM recycle_bin_messages WHERE id IN (SELECT id FROM messages WHERE thread_id = :threadId)")
     fun deleteThreadMessagesFromRecycleBin(threadId: Long)
 
+    @Query("DELETE FROM messages WHERE date < :cutoffSeconds AND is_scheduled = 0")
+    fun deleteOlderThan(cutoffSeconds: Int): Int
+
     @Query("DELETE FROM messages")
     fun deleteAll()
 }

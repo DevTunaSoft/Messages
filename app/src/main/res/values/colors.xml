@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- MMT brand: PMS 2955 / #003660 -->
+    <color name="color_primary">#003660</color>
+    <color name="color_primary_dark">#00243F</color>
+    <color name="colorPrimary">#003660</color>
 
+    <!-- MMT brand: PMS 2925 / #00A6E3 -->
+    <color name="color_accent">#00A6E3</color>
+    <color name="default_primary_color">#003660</color>
+    <color name="default_accent_color">#00A6E3</color>
+    <color name="default_app_icon_color">#003660</color>
 </resources>

@@ -56,4 +56,7 @@ interface ConversationsDao {
 
     @Query("DELETE FROM conversations WHERE thread_id = :threadId")
     fun deleteThreadId(threadId: Long)
+
+    @Query("DELETE FROM conversations WHERE thread_id NOT IN (SELECT DISTINCT thread_id FROM messages)")
+    fun deleteEmptyConversations(): Int
 }

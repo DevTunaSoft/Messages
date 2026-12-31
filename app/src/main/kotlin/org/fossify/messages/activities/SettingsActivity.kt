@@ -1,7 +1,13 @@
 package org.fossify.messages.activities
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.widget.EditText
+import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import org.fossify.commons.activities.ManageBlockedNumbersActivity
 import org.fossify.commons.dialogs.ChangeDateTimeFormatDialog
@@ -12,6 +18,7 @@ import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.formatWithDeprecatedBadge
+import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.getBlockedNumbers
 import org.fossify.commons.extensions.getFontSizeText
 import org.fossify.commons.extensions.getProperPrimaryColor
@@ -30,18 +37,18 @@ import org.fossify.commons.helpers.isQPlus
 import org.fossify.commons.helpers.isTiramisuPlus
 import org.fossify.commons.models.RadioItem
 import org.fossify.messages.R
+import org.fossify.messages.admin.AdminAuth
+import org.fossify.messages.admin.AdminAuthUi
+import org.fossify.messages.admin.AdminSession
+import org.fossify.messages.admin.DeletionPolicy
+import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.databinding.ActivitySettingsBinding
 import org.fossify.messages.dialogs.ExportMessagesDialog
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.conversationsDB
+import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.emptyMessagesRecycleBin
 import org.fossify.messages.extensions.messagesDB
-import org.fossify.messages.helpers.FILE_SIZE_100_KB
-import org.fossify.messages.helpers.FILE_SIZE_1_MB
-import org.fossify.messages.helpers.FILE_SIZE_200_KB
-import org.fossify.messages.helpers.FILE_SIZE_2_MB
-import org.fossify.messages.helpers.FILE_SIZE_300_KB
-import org.fossify.messages.helpers.FILE_SIZE_600_KB
-import org.fossify.messages.helpers.FILE_SIZE_NONE
 import org.fossify.messages.helpers.LOCK_SCREEN_NOTHING
 import org.fossify.messages.helpers.LOCK_SCREEN_SENDER
 import org.fossify.messages.helpers.LOCK_SCREEN_SENDER_MESSAGE
@@ -52,7 +59,12 @@ import kotlin.system.exitProcess
 
 class SettingsActivity : SimpleActivity() {
     private var blockedNumbersAtPause = -1
+    private var authDialog: AlertDialog? = null
     private var recycleBinMessages = 0
+
+    companion object {
+        const val EXPIRY_GRACE_MILLIS = 5_000L
+    }
     private val messagesFileType = "application/json"
     private val messageImportFileTypes = buildList {
         add("application/json")
@@ -63,10 +75,18 @@ class SettingsActivity : SimpleActivity() {
         }
     }
 
+    private var pendingImportUri: Uri? = null
+    private var pendingExportUri: Uri? = null
+
     private val getContent =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                MessagesImporter(this).importMessages(uri)
+                pendingImportUri = uri
+                if (AdminSession.isUnlocked()) {
+                    consumePendingImport()
+                } else {
+                    AdminAuthUi.require(this) { consumePendingImport() }
+                }
             }
         }
 
@@ -75,8 +95,12 @@ class SettingsActivity : SimpleActivity() {
     private val saveDocument =
         registerForActivityResult(ActivityResultContracts.CreateDocument(messagesFileType)) { uri ->
             if (uri != null) {
-                toast(org.fossify.commons.R.string.exporting)
-                exportMessagesDialog?.exportMessages(uri)
+                pendingExportUri = uri
+                if (AdminSession.isUnlocked()) {
+                    consumePendingExport()
+                } else {
+                    AdminAuthUi.require(this) { consumePendingExport() }
+                }
             }
         }
 
@@ -85,6 +109,7 @@ class SettingsActivity : SimpleActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        binding.settingsNestedScrollview.beGone()
 
         setupEdgeToEdge(padBottomImeAndSystem = listOf(binding.settingsNestedScrollview))
         setupMaterialScrollListener(
@@ -97,6 +122,47 @@ class SettingsActivity : SimpleActivity() {
         super.onResume()
         setupTopAppBar(binding.settingsAppbar, NavigationIcon.Arrow)
 
+        if (AdminSession.isUnlocked()) {
+            binding.settingsNestedScrollview.beVisible()
+            setupAll()
+            if (
+                blockedNumbersAtPause != -1 && blockedNumbersAtPause != getBlockedNumbers().hashCode()
+            ) {
+                refreshConversations()
+            }
+            consumePendingImport()
+            consumePendingExport()
+            scheduleSettingsExpiryRefresh()
+        } else if (authDialog?.isShowing != true) {
+            showItAccessDialog()
+        }
+    }
+
+    private fun consumePendingImport() {
+        val uri = pendingImportUri ?: return
+        if (!AdminSession.isUnlocked()) return
+        pendingImportUri = null
+        MessagesImporter(this).importMessages(uri)
+    }
+
+    private fun consumePendingExport() {
+        val uri = pendingExportUri ?: return
+        if (!AdminSession.isUnlocked()) return
+        pendingExportUri = null
+        toast(org.fossify.commons.R.string.exporting)
+        exportMessagesDialog?.exportMessages(uri)
+    }
+
+    private fun scheduleSettingsExpiryRefresh() {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!isFinishing && !isDestroyed && AdminSession.currentToken() == null) {
+                binding.settingsNestedScrollview.beGone()
+                showItAccessDialog()
+            }
+        }, AdminAuth.DEFAULT_SESSION_TIMEOUT_MILLIS + EXPIRY_GRACE_MILLIS)
+    }
+
+    private fun setupAll() {
         setupCustomizeColors()
         setupCustomizeNotifications()
         setupUseEnglish()
@@ -113,19 +179,13 @@ class SettingsActivity : SimpleActivity() {
         setupGroupMessageAsMMS()
         setupKeepConversationsArchived()
         setupLockScreenVisibility()
-        setupMMSFileSizeLimit()
         setupUseRecycleBin()
         setupEmptyRecycleBin()
         setupAppPasswordProtection()
         setupMessagesExport()
         setupMessagesImport()
+        setupItTools()
         updateTextColors(binding.settingsNestedScrollview)
-
-        if (
-            blockedNumbersAtPause != -1 && blockedNumbersAtPause != getBlockedNumbers().hashCode()
-        ) {
-            refreshConversations()
-        }
 
         arrayOf(
             binding.settingsColorCustomizationSectionLabel,
@@ -135,29 +195,154 @@ class SettingsActivity : SimpleActivity() {
             binding.settingsArchivedMessagesLabel,
             binding.settingsRecycleBinLabel,
             binding.settingsSecurityLabel,
-            binding.settingsMigratingLabel
+            binding.settingsMigratingLabel,
+            binding.settingsItLabel
         ).forEach {
             it.setTextColor(getProperPrimaryColor())
         }
     }
 
+    private fun showItAccessDialog() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.it_access_password_hint)
+        }
+        val dialog = getAlertDialogBuilder()
+            .setTitle(R.string.it_access_title)
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton(org.fossify.commons.R.string.ok, null)
+            .setNegativeButton(org.fossify.commons.R.string.cancel) { _, _ -> finish() }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (AdminSession.unlock(input.text.toString().toCharArray())) {
+                    input.text?.clear()
+                    dialog.dismiss()
+                    binding.settingsNestedScrollview.beVisible()
+                    setupAll()
+                    scheduleSettingsExpiryRefresh()
+                } else {
+                    input.error = getString(R.string.it_access_wrong_password)
+                }
+            }
+        }
+        authDialog = dialog
+        dialog.show()
+    }
+
+    private fun setupItTools() = binding.apply {
+        val unlocked = AdminSession.isUnlocked()
+        settingsItLabel.beVisibleIf(unlocked)
+        settingsItArchiveHolder.beVisibleIf(unlocked)
+        settingsItDiagnosticsExportHolder.beVisibleIf(unlocked)
+        settingsItDeleteHolder.beVisibleIf(unlocked)
+
+        settingsItArchiveHolder.setOnClickListener {
+            startActivity(Intent(this@SettingsActivity, ArchiveActivity::class.java))
+        }
+
+        settingsItDiagnosticsExportHolder.setOnClickListener {
+            AdminAuthUi.require(this@SettingsActivity) {
+                val file = Diagnostics.exportFile()
+                if (file == null) {
+                    toast(org.fossify.commons.R.string.unknown_error_occurred)
+                } else {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        this@SettingsActivity,
+                        "${packageName}.provider",
+                        file
+                    )
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }.also { startActivity(Intent.createChooser(it, getString(R.string.it_diagnostics_export))) }
+                }
+            }
+        }
+
+        settingsItDeleteHolder.setOnClickListener {
+            AdminAuthUi.require(this@SettingsActivity) { showItDeleteDialog() }
+        }
+    }
+
+    private fun showItDeleteDialog() {
+        ensureBackgroundThread {
+            val conversations = try {
+                conversationsDB.getNonArchived() + conversationsDB.getAllArchived()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val labels = conversations.map { "Conversation ${it.threadId}" }.toTypedArray()
+            val checked = BooleanArray(conversations.size)
+            runOnUiThread {
+                if (conversations.isEmpty()) {
+                    toast(R.string.no_conversations_found)
+                    return@runOnUiThread
+                }
+                getAlertDialogBuilder()
+                    .setTitle(R.string.it_delete_messages)
+                    .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+                    .setPositiveButton(org.fossify.commons.R.string.delete, null)
+                    .setNegativeButton(org.fossify.commons.R.string.cancel, null)
+                    .create()
+                    .apply {
+                        setOnShowListener {
+                            getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val selected = conversations.filterIndexed { index, _ -> checked[index] }
+                                if (selected.isEmpty()) {
+                                    toast(R.string.no_option_selected)
+                                    return@setOnClickListener
+                                }
+                                ConfirmationDialog(
+                                    activity = this@SettingsActivity,
+                                    message = getString(R.string.it_delete_confirmation)
+                                ) {
+                                    ensureBackgroundThread {
+                                        AdminSession.currentToken()?.let { token ->
+                                            val allowed = DeletionPolicy.instance
+                                                .requireDeletionAllowed(token, "it_bulk_conversation")
+                                            if (allowed) {
+                                                selected.forEach { conversation ->
+                                                    deleteConversation(conversation.threadId)
+                                                }
+                                                refreshConversations()
+                                            }
+                                        }
+                                    }
+                                }
+                                dismiss()
+                            }
+                        }
+                        show()
+                    }
+            }
+        }
+    }
+
     private fun setupMessagesExport() {
         binding.settingsExportMessagesHolder.setOnClickListener {
-            exportMessagesDialog = ExportMessagesDialog(this) { fileName ->
-                saveDocument.launch("$fileName.json")
+            AdminAuthUi.require(this) {
+                exportMessagesDialog = ExportMessagesDialog(this) { fileName ->
+                    saveDocument.launch("$fileName.json")
+                }
             }
         }
     }
 
     private fun setupMessagesImport() {
         binding.settingsImportMessagesHolder.setOnClickListener {
-            getContent.launch(messageImportFileTypes.toTypedArray())
+            AdminAuthUi.require(this) {
+                getContent.launch(messageImportFileTypes.toTypedArray())
+            }
         }
     }
 
     override fun onPause() {
         super.onPause()
         blockedNumbersAtPause = getBlockedNumbers().hashCode()
+        AdminSession.lock()
     }
 
     private fun setupCustomizeColors() = binding.apply {
@@ -327,27 +512,6 @@ class SettingsActivity : SimpleActivity() {
         }
     )
 
-    private fun setupMMSFileSizeLimit() = binding.apply {
-        settingsMmsFileSizeLimit.text = getMMSFileLimitText()
-        settingsMmsFileSizeLimitHolder.setOnClickListener {
-            val items = arrayListOf(
-                RadioItem(7, getString(R.string.mms_file_size_limit_none), FILE_SIZE_NONE),
-                RadioItem(6, getString(R.string.mms_file_size_limit_2mb), FILE_SIZE_2_MB),
-                RadioItem(5, getString(R.string.mms_file_size_limit_1mb), FILE_SIZE_1_MB),
-                RadioItem(4, getString(R.string.mms_file_size_limit_600kb), FILE_SIZE_600_KB),
-                RadioItem(3, getString(R.string.mms_file_size_limit_300kb), FILE_SIZE_300_KB),
-                RadioItem(2, getString(R.string.mms_file_size_limit_200kb), FILE_SIZE_200_KB),
-                RadioItem(1, getString(R.string.mms_file_size_limit_100kb), FILE_SIZE_100_KB),
-            )
-
-            val checkedItemId = items.find { it.value == config.mmsFileSizeLimit }?.id ?: 7
-            RadioGroupDialog(this@SettingsActivity, items, checkedItemId) {
-                config.mmsFileSizeLimit = it as Long
-                settingsMmsFileSizeLimit.text = getMMSFileLimitText()
-            }
-        }
-    }
-
     private fun setupUseRecycleBin() = binding.apply {
         updateRecycleBinButtons()
         settingsUseRecycleBin.isChecked = config.useRecycleBin
@@ -379,26 +543,28 @@ class SettingsActivity : SimpleActivity() {
         }
 
         settingsEmptyRecycleBinHolder.setOnClickListener {
-            if (recycleBinMessages == 0) {
-                toast(org.fossify.commons.R.string.recycle_bin_empty)
-            } else {
-                ConfirmationDialog(
-                    activity = this@SettingsActivity,
-                    message = "",
-                    messageId = R.string.empty_recycle_bin_messages_confirmation,
-                    positive = org.fossify.commons.R.string.yes,
-                    negative = org.fossify.commons.R.string.no
-                ) {
-                    ensureBackgroundThread {
-                        emptyMessagesRecycleBin()
+            AdminAuthUi.require(this@SettingsActivity) {
+                if (recycleBinMessages == 0) {
+                    toast(org.fossify.commons.R.string.recycle_bin_empty)
+                } else {
+                    ConfirmationDialog(
+                        activity = this@SettingsActivity,
+                        message = "",
+                        messageId = R.string.empty_recycle_bin_messages_confirmation,
+                        positive = org.fossify.commons.R.string.yes,
+                        negative = org.fossify.commons.R.string.no
+                    ) {
+                        ensureBackgroundThread {
+                            emptyMessagesRecycleBin()
+                        }
+                        recycleBinMessages = 0
+                        settingsEmptyRecycleBinSize.text =
+                            resources.getQuantityString(
+                                R.plurals.delete_messages,
+                                recycleBinMessages,
+                                recycleBinMessages
+                            )
                     }
-                    recycleBinMessages = 0
-                    settingsEmptyRecycleBinSize.text =
-                        resources.getQuantityString(
-                            R.plurals.delete_messages,
-                            recycleBinMessages,
-                            recycleBinMessages
-                        )
                 }
             }
         }
@@ -446,15 +612,4 @@ class SettingsActivity : SimpleActivity() {
         }
     }
 
-    private fun getMMSFileLimitText() = getString(
-        when (config.mmsFileSizeLimit) {
-            FILE_SIZE_100_KB -> R.string.mms_file_size_limit_100kb
-            FILE_SIZE_200_KB -> R.string.mms_file_size_limit_200kb
-            FILE_SIZE_300_KB -> R.string.mms_file_size_limit_300kb
-            FILE_SIZE_600_KB -> R.string.mms_file_size_limit_600kb
-            FILE_SIZE_1_MB -> R.string.mms_file_size_limit_1mb
-            FILE_SIZE_2_MB -> R.string.mms_file_size_limit_2mb
-            else -> R.string.mms_file_size_limit_none
-        }
-    )
 }

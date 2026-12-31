@@ -2,11 +2,12 @@ package org.fossify.messages.adapters
 
 import android.view.Menu
 import org.fossify.commons.dialogs.ConfirmationDialog
-import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.messages.R
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.activities.SimpleActivity
+import org.fossify.messages.extensions.cancelMessageNotification
 import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.updateConversationArchivedStatus
 import org.fossify.messages.helpers.refreshConversations
@@ -17,7 +18,9 @@ class ArchivedConversationsAdapter(
 ) : BaseConversationsAdapter(activity, recyclerView, onRefresh, itemClick) {
     override fun getActionMenuId() = R.menu.cab_archived_conversations
 
-    override fun prepareActionMode(menu: Menu) {}
+    override fun prepareActionMode(menu: Menu) {
+        menu.findItem(R.id.cab_delete)?.isVisible = AdminSession.isUnlocked()
+    }
 
     override fun actionItemPressed(id: Int) {
         if (selectedKeys.isEmpty()) {
@@ -53,7 +56,7 @@ class ArchivedConversationsAdapter(
         val conversationsToRemove = currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
         conversationsToRemove.forEach {
             activity.deleteConversation(it.threadId)
-            activity.notificationManager.cancel(it.threadId.hashCode())
+            activity.cancelMessageNotification(it.threadId)
         }
 
         removeConversationsFromList(conversationsToRemove)

@@ -33,7 +33,6 @@ import org.fossify.messages.databinding.ItemAttachmentAudioPreviewBinding
 import org.fossify.messages.databinding.ItemAttachmentDocumentPreviewBinding
 import org.fossify.messages.databinding.ItemAttachmentMediaPreviewBinding
 import org.fossify.messages.databinding.ItemAttachmentVcardPreviewBinding
-import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.isGifMimeType
 import org.fossify.messages.extensions.isImageMimeType
 import org.fossify.messages.extensions.isVideoMimeType
@@ -44,8 +43,6 @@ import org.fossify.messages.helpers.ATTACHMENT_MEDIA
 import org.fossify.messages.helpers.ATTACHMENT_VCARD
 import org.fossify.messages.helpers.AudioPlayerManager
 import org.fossify.messages.helpers.EXTRA_VCARD_URI
-import org.fossify.messages.helpers.FILE_SIZE_NONE
-import org.fossify.messages.helpers.ImageCompressor
 import org.fossify.messages.helpers.setupAudioPreview
 import org.fossify.messages.helpers.setupDocumentPreview
 import org.fossify.messages.helpers.setupVCardPreview
@@ -58,10 +55,8 @@ class AttachmentsAdapter(
     val onReady: (() -> Unit)
 ) : ListAdapter<AttachmentSelection, AttachmentsAdapter.AttachmentsViewHolder>(AttachmentDiffCallback()) {
 
-    private val config = activity.config
     private val resources = activity.resources
     private val primaryColor = activity.getProperPrimaryColor()
-    private val imageCompressor by lazy { ImageCompressor(activity) }
 
     val attachments = mutableListOf<AttachmentSelection>()
 
@@ -174,39 +169,12 @@ class AttachmentsAdapter(
                 }
             }
 
-            val compressImage = attachment.mimetype.isImageMimeType() && !attachment.mimetype.isGifMimeType()
-            if (compressImage && attachment.isPending && config.mmsFileSizeLimit != FILE_SIZE_NONE) {
-                thumbnail.beGone()
-                compressionProgress.beVisible()
-
-                imageCompressor.compressImage(attachment.uri, config.mmsFileSizeLimit) { compressedUri ->
-                    activity.runOnUiThread {
-                        when (compressedUri) {
-                            attachment.uri -> {
-                                attachments.find { it.uri == attachment.uri }?.isPending = false
-                                loadMediaPreview(this, attachment)
-                            }
-
-                            null -> {
-                                activity.toast(R.string.compress_error)
-                                removeAttachment(attachment)
-                            }
-
-                            else -> {
-                                attachments.remove(attachment)
-                                addAttachment(attachment.copy(uri = compressedUri, isPending = false))
-                            }
-                        }
-                        onReady()
-                    }
-                }
-            } else {
-                if (attachment.isPending) {
-                    attachments.find { it.uri == attachment.uri }?.isPending = false
-                    onReady()
-                }
-                loadMediaPreview(this, attachment)
+            // Original attachments are sent byte-for-byte; no resize or recompression.
+            if (attachment.isPending) {
+                attachments.find { it.uri == attachment.uri }?.isPending = false
+                onReady()
             }
+            loadMediaPreview(this, attachment)
         }
     }
 

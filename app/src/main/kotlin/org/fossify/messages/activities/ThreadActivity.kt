@@ -11,6 +11,8 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -78,7 +80,6 @@ import org.fossify.commons.extensions.isVisible
 import org.fossify.commons.extensions.launchActivityIntent
 import org.fossify.commons.extensions.maybeShowNumberPickerDialog
 import org.fossify.commons.extensions.normalizeString
-import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.extensions.onTextChangeListener
 import org.fossify.commons.extensions.openRequestExactAlarmSettings
 import org.fossify.commons.extensions.realScreenSize
@@ -103,6 +104,11 @@ import org.fossify.commons.models.RadioItem
 import org.fossify.commons.models.SimpleContact
 import org.fossify.messages.BuildConfig
 import org.fossify.messages.R
+import org.fossify.messages.admin.AdminAuth
+import org.fossify.messages.admin.AdminAuthUi
+import org.fossify.messages.admin.AdminSession
+import org.fossify.messages.admin.DeletionPolicy
+import org.fossify.messages.archive.MessageArchive
 import org.fossify.messages.adapters.AttachmentsAdapter
 import org.fossify.messages.adapters.AutoCompleteTextViewAdapter
 import org.fossify.messages.adapters.ThreadAdapter
@@ -112,6 +118,7 @@ import org.fossify.messages.dialogs.GroupMessageSendDialog
 import org.fossify.messages.dialogs.InvalidNumberDialog
 import org.fossify.messages.dialogs.RenameConversationDialog
 import org.fossify.messages.dialogs.ScheduleMessageDialog
+import org.fossify.messages.extensions.cancelMessageNotification
 import org.fossify.messages.extensions.clearExpiredScheduledMessages
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.conversationsDB
@@ -120,13 +127,12 @@ import org.fossify.messages.extensions.createTemporaryThread
 import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.deleteMessage
 import org.fossify.messages.extensions.deleteScheduledMessage
-import org.fossify.messages.extensions.deleteSmsDraft
+import org.fossify.messages.extensions.purgeSmsDraft
 import org.fossify.messages.extensions.dialNumber
 import org.fossify.messages.extensions.emptyMessagesRecycleBinForConversation
 import org.fossify.messages.extensions.filterNotInByKey
 import org.fossify.messages.extensions.getAddresses
 import org.fossify.messages.extensions.getDefaultKeyboardHeight
-import org.fossify.messages.extensions.getFileSizeFromUri
 import org.fossify.messages.extensions.getMessages
 import org.fossify.messages.extensions.getSmsDraft
 import org.fossify.messages.extensions.getThreadId
@@ -159,7 +165,6 @@ import org.fossify.messages.helpers.AudioPlayerManager
 import org.fossify.messages.helpers.CAPTURE_AUDIO_INTENT
 import org.fossify.messages.helpers.CAPTURE_PHOTO_INTENT
 import org.fossify.messages.helpers.CAPTURE_VIDEO_INTENT
-import org.fossify.messages.helpers.FILE_SIZE_NONE
 import org.fossify.messages.helpers.IS_LAUNCHED_FROM_SHORTCUT
 import org.fossify.messages.helpers.IS_RECYCLE_BIN
 import org.fossify.messages.helpers.MESSAGES_LIMIT
@@ -280,12 +285,12 @@ class ThreadActivity : SimpleActivity() {
         setupTopAppBar(
             topAppBar = binding.threadAppbar,
             navigationIcon = NavigationIcon.Arrow,
-            topBarColor = getProperBackgroundColor()
+            topBarColor = getColor(R.color.color_primary)
         )
 
         isActivityVisible = true
 
-        notificationManager.cancel(threadId.hashCode())
+        cancelMessageNotification(threadId)
 
         ensureBackgroundThread {
             val newConv = conversationsDB.getConversationWithThreadId(threadId)
@@ -346,7 +351,7 @@ class ThreadActivity : SimpleActivity() {
             if (draftMessage.isNotEmpty() && getAttachmentSelections().isEmpty()) {
                 saveSmsDraft(draftMessage, threadId)
             } else {
-                deleteSmsDraft(threadId)
+                purgeSmsDraft(threadId)
             }
         }
     }
@@ -355,8 +360,8 @@ class ThreadActivity : SimpleActivity() {
         val firstPhoneNumber = participants.firstOrNull()?.phoneNumbers?.firstOrNull()?.value
         val archiveAvailable = config.isArchiveAvailable
         binding.threadToolbar.menu.apply {
-            findItem(R.id.delete).isVisible = threadItems.isNotEmpty()
-            findItem(R.id.restore).isVisible = threadItems.isNotEmpty() && isRecycleBin
+            findItem(R.id.delete).isVisible = threadItems.isNotEmpty() && AdminSession.isUnlocked()
+            findItem(R.id.restore).isVisible = threadItems.isNotEmpty() && isRecycleBin && AdminSession.isUnlocked()
             findItem(R.id.archive).isVisible =
                 threadItems.isNotEmpty() && conversation?.isArchived == false && !isRecycleBin && archiveAvailable
             findItem(R.id.unarchive).isVisible =
@@ -364,9 +369,11 @@ class ThreadActivity : SimpleActivity() {
             findItem(R.id.rename_conversation).isVisible =
                 participants.size > 1 && conversation != null && !isRecycleBin
             findItem(R.id.conversation_details).isVisible = conversation != null && !isRecycleBin
+            findItem(R.id.it_access).isVisible = !isRecycleBin
+            val itUnlocked = AdminSession.isUnlocked()
             findItem(R.id.block_number).title =
                 getString(org.fossify.commons.R.string.block_number)
-            findItem(R.id.block_number).isVisible = !isRecycleBin
+            findItem(R.id.block_number).isVisible = !isRecycleBin && itUnlocked
             findItem(R.id.dial_number).isVisible =
                 participants.size == 1 && !isSpecialNumber() && !isRecycleBin
             findItem(R.id.manage_people).isVisible = !isSpecialNumber() && !isRecycleBin
@@ -376,7 +383,7 @@ class ThreadActivity : SimpleActivity() {
             findItem(R.id.add_number_to_contact).isVisible =
                 participants.size == 1 && participants.first().name == firstPhoneNumber && !isRecycleBin
             findItem(R.id.copy_number).isVisible =
-                participants.size == 1 && !firstPhoneNumber.isNullOrEmpty() && !isRecycleBin
+                participants.size == 1 && !firstPhoneNumber.isNullOrEmpty() && !isRecycleBin && itUnlocked
         }
     }
 
@@ -387,9 +394,44 @@ class ThreadActivity : SimpleActivity() {
         }
     }
 
+    private fun handleItMenuItem(menuItem: MenuItem): Boolean {
+        return when (menuItem.itemId) {
+            R.id.it_access -> {
+                AdminAuthUi.require(this) {
+                    refreshMenuItems()
+                    scheduleItExpiryRefresh()
+                }
+                true
+            }
+
+            R.id.block_number -> {
+                AdminAuthUi.require(this) { blockNumber() }
+                true
+            }
+
+            R.id.copy_number -> {
+                AdminAuthUi.require(this) { copyNumberToClipboard() }
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    private fun scheduleItExpiryRefresh() {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                refreshMenuItems()
+            }
+        }, AdminAuth.DEFAULT_SESSION_TIMEOUT_MILLIS + EXPIRY_GRACE_MILLIS)
+    }
+
     private fun handleMenuItemAction(menuItem: MenuItem): Boolean {
+        if (handleItMenuItem(menuItem)) {
+            return true
+        }
+
         when (menuItem.itemId) {
-            R.id.block_number -> blockNumber()
             R.id.delete -> askConfirmDelete()
             R.id.restore -> askConfirmRestoreAll()
             R.id.archive -> archiveConversation()
@@ -397,7 +439,6 @@ class ThreadActivity : SimpleActivity() {
             R.id.rename_conversation -> renameConversation()
             R.id.conversation_details -> launchConversationDetails(threadId)
             R.id.add_number_to_contact -> addNumberToContact()
-            R.id.copy_number -> copyNumberToClipboard()
             R.id.dial_number -> dialNumber()
             R.id.manage_people -> managePeople()
             R.id.mark_as_unread -> markAsUnread()
@@ -558,6 +599,7 @@ class ThreadActivity : SimpleActivity() {
             if (!isRecycleBin) {
                 messages.chunked(30).forEach { currentMessages ->
                     messagesDB.insertMessages(*currentMessages.toTypedArray())
+                    currentMessages.forEach { MessageArchive.capture(this, it) }
                 }
             }
 
@@ -697,11 +739,26 @@ class ThreadActivity : SimpleActivity() {
         }
     }
 
+    private fun deletionAllowed(
+        messagesToRemove: List<Message>,
+        toRecycleBin: Boolean,
+        fromRecycleBin: Boolean,
+    ): Boolean {
+        val destructive = messagesToRemove.any { it.isScheduled || (!toRecycleBin && !fromRecycleBin) }
+        val requiresAuth = destructive || fromRecycleBin
+        return !requiresAuth || DeletionPolicy.instance
+            .requireDeletionAllowed(AdminSession.currentToken(), "thread_messages")
+    }
+
     private fun deleteMessages(
         messagesToRemove: List<Message>,
         toRecycleBin: Boolean,
         fromRecycleBin: Boolean,
     ) {
+        if (!deletionAllowed(messagesToRemove, toRecycleBin, fromRecycleBin)) {
+            return
+        }
+
         val messagesToRemoveSet = messagesToRemove.toSet()
         val deletePosition = threadItems.indexOf(messagesToRemove.first())
         messages = messages.toSortedMessages()
@@ -727,16 +784,19 @@ class ThreadActivity : SimpleActivity() {
         messagesToRemove.forEach { message ->
             val messageId = message.id
             if (message.isScheduled) {
+                // Scheduled cancel is IT-protected in the UI; the gate was already checked.
                 deleteScheduledMessage(messageId)
                 cancelScheduleSendPendingIntent(messageId)
-            } else {
-                if (toRecycleBin) {
-                    moveMessageToRecycleBin(messageId)
-                } else if (fromRecycleBin) {
-                    restoreMessageFromRecycleBin(messageId)
-                } else {
-                    deleteMessage(messageId, message.isMMS)
+            } else if (toRecycleBin) {
+                moveMessageToRecycleBin(messageId)
+            } else if (fromRecycleBin) {
+                val restored = restoreMessageFromRecycleBin(messageId)
+                if (!restored) {
+                    runOnUiThread { refreshMessages() }
+                    return@forEach
                 }
+            } else {
+                deleteMessage(messageId, message.isMMS)
             }
         }
         updateLastConversationMessage(threadId)
@@ -1191,12 +1251,15 @@ class ThreadActivity : SimpleActivity() {
     }
 
     private fun askConfirmRestoreAll() {
+        if (!AdminSession.isUnlocked()) return
         ConfirmationDialog(this, getString(R.string.restore_confirmation)) {
             ensureBackgroundThread {
-                restoreAllMessagesFromRecycleBinForConversation(threadId)
-                runOnUiThread {
-                    refreshConversations()
-                    finish()
+                val restored = restoreAllMessagesFromRecycleBinForConversation(threadId)
+                if (restored) {
+                    runOnUiThread {
+                        refreshConversations()
+                        finish()
+                    }
                 }
             }
         }
@@ -1499,15 +1562,7 @@ class ThreadActivity : SimpleActivity() {
         }
         val isImage = mimeType.isImageMimeType()
         val isGif = mimeType.isGifMimeType()
-        if (isGif || !isImage) {
-            // is it assumed that images will always be compressed below the max MMS size limit
-            val fileSize = getFileSizeFromUri(uri)
-            val mmsFileSizeLimit = config.mmsFileSizeLimit
-            if (mmsFileSizeLimit != FILE_SIZE_NONE && fileSize > mmsFileSizeLimit) {
-                toast(R.string.attachment_sized_exceeds_max_limit, length = Toast.LENGTH_LONG)
-                return
-            }
-        }
+        // Attachments are sent unmodified. Carrier/MMS rejection is reported by the send path.
 
         var adapter = getAttachmentsAdapter()
         if (adapter == null) {
@@ -1722,6 +1777,7 @@ class ThreadActivity : SimpleActivity() {
             }
         }
         messagesDB.insertOrUpdate(message)
+        MessageArchive.capture(this, message)
         if (shouldUnarchive()) {
             updateConversationArchivedStatus(message.threadId, false)
             refreshConversations()
@@ -1863,7 +1919,7 @@ class ThreadActivity : SimpleActivity() {
         allMessagesFetched = false
 
         if (isActivityVisible) {
-            notificationManager.cancel(threadId.hashCode())
+            cancelMessageNotification(threadId)
         }
 
         val messageSnapshot = messages.toSortedMessages()
@@ -1893,6 +1949,7 @@ class ThreadActivity : SimpleActivity() {
         messages.filter { !it.isScheduled && !it.isReceivedMessage() && it.id > lastMaxId }
             .forEach { latestMessage ->
                 messagesDB.insertOrIgnore(latestMessage)
+                MessageArchive.capture(this, latestMessage)
             }
 
         setupAdapter()
@@ -2200,6 +2257,7 @@ class ThreadActivity : SimpleActivity() {
     }
 
     companion object {
+        private const val EXPIRY_GRACE_MILLIS = 1_000L
         private const val TYPE_EDIT = 14
         private const val TYPE_SEND = 15
         private const val TYPE_DELETE = 16

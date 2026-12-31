@@ -2,11 +2,12 @@ package org.fossify.messages.adapters
 
 import android.view.Menu
 import org.fossify.commons.dialogs.ConfirmationDialog
-import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.messages.R
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.activities.SimpleActivity
+import org.fossify.messages.extensions.cancelMessageNotification
 import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.restoreAllMessagesFromRecycleBinForConversation
 import org.fossify.messages.helpers.refreshConversations
@@ -17,7 +18,11 @@ class RecycleBinConversationsAdapter(
 ) : BaseConversationsAdapter(activity, recyclerView, onRefresh, itemClick) {
     override fun getActionMenuId() = R.menu.cab_recycle_bin_conversations
 
-    override fun prepareActionMode(menu: Menu) {}
+    override fun prepareActionMode(menu: Menu) {
+        val unlocked = AdminSession.isUnlocked()
+        menu.findItem(R.id.cab_delete)?.isVisible = unlocked
+        menu.findItem(R.id.cab_restore)?.isVisible = unlocked
+    }
 
     override fun actionItemPressed(id: Int) {
         if (selectedKeys.isEmpty()) {
@@ -53,13 +58,14 @@ class RecycleBinConversationsAdapter(
         val conversationsToRemove = currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
         conversationsToRemove.forEach {
             activity.deleteConversation(it.threadId)
-            activity.notificationManager.cancel(it.threadId.hashCode())
+            activity.cancelMessageNotification(it.threadId)
         }
 
         removeConversationsFromList(conversationsToRemove)
     }
 
     private fun askConfirmRestore() {
+        if (!AdminSession.isUnlocked()) return
         val itemsCnt = selectedKeys.size
         val items = resources.getQuantityString(R.plurals.delete_conversations, itemsCnt, itemsCnt)
 
@@ -79,11 +85,18 @@ class RecycleBinConversationsAdapter(
         }
 
         val conversationsToRemove = currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
+        val restored = mutableListOf<Conversation>()
         conversationsToRemove.forEach {
-            activity.restoreAllMessagesFromRecycleBinForConversation(it.threadId)
+            if (activity.restoreAllMessagesFromRecycleBinForConversation(it.threadId)) {
+                restored.add(it)
+            }
         }
 
-        removeConversationsFromList(conversationsToRemove)
+        if (restored.isNotEmpty()) {
+            removeConversationsFromList(restored)
+        } else {
+            activity.runOnUiThread { finishActMode() }
+        }
     }
 
     private fun removeConversationsFromList(removedConversations: List<Conversation>) {

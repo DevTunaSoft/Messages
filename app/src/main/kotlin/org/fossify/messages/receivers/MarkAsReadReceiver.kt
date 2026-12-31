@@ -3,8 +3,8 @@ package org.fossify.messages.receivers
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.messages.extensions.cancelMessageNotification
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.markThreadMessagesRead
 import org.fossify.messages.helpers.MARK_AS_READ
@@ -16,7 +16,7 @@ class MarkAsReadReceiver : BroadcastReceiver() {
         when (intent.action) {
             MARK_AS_READ -> {
                 val threadId = intent.getLongExtra(THREAD_ID, 0L)
-                context.notificationManager.cancel(threadId.hashCode())
+                context.cancelMessageNotification(threadId)
                 ensureBackgroundThread {
                     context.markThreadMessagesRead(threadId)
                     context.conversationsDB.markRead(threadId)

@@ -320,6 +320,45 @@ class MessageArchiveReconcileTest {
     }
 
     @Test
+    fun reconcileSmsPagesWithStatefulCaptureSkipsDuplicates() {
+        // Simulates real reconcile: capture updates archive state and returns only newly-captured count.
+        val archivedKeys = mutableSetOf<String>()
+        var queryCalls = 0
+        val smsQuery: MessageArchive.SmsBatchQuery = { _, _ ->
+            queryCalls++
+            when (queryCalls) {
+                1 -> MessageArchive.SmsBatch(
+                    listOf(sms(1L, 1000), sms(2L, 900)),
+                    oldest = MessageArchive.SmsCursor(900_000L, 2L),
+                )
+                2 -> MessageArchive.SmsBatch(
+                    // sms(2) repeats (same timestamp window overlap) plus a new one
+                    listOf(sms(2L, 900), sms(3L, 800)),
+                    oldest = MessageArchive.SmsCursor(800_000L, 3L),
+                )
+                3 -> MessageArchive.SmsBatch(emptyList(), null)
+                else -> error("unexpected query call $queryCalls")
+            }
+        }
+
+        val captured = MessageArchive.reconcileSmsPages(
+            smsQuery = smsQuery,
+            pageSize = 2,
+            capture = { batch ->
+                var newly = 0
+                batch.forEach { msg ->
+                    val key = "sms:${msg.id}"
+                    if (archivedKeys.add(key)) newly++
+                }
+                newly
+            },
+        )
+
+        assertEquals(3, captured)
+        assertEquals(setOf("sms:1", "sms:2", "sms:3"), archivedKeys)
+    }
+
+    @Test
     fun reconcileSmsPagesPassesNullCursorThenOldestDateId() {
         val seen = mutableListOf<MessageArchive.SmsCursor?>()
         MessageArchive.reconcileSmsPages(
@@ -339,4 +378,5 @@ class MessageArchiveReconcileTest {
         )
         assertEquals(listOf<MessageArchive.SmsCursor?>(null, MessageArchive.SmsCursor(400_123L, 11L)), seen)
     }
+
 }

@@ -361,7 +361,7 @@ class ThreadActivity : SimpleActivity() {
         val archiveAvailable = config.isArchiveAvailable
         binding.threadToolbar.menu.apply {
             findItem(R.id.delete).isVisible = threadItems.isNotEmpty() && AdminSession.isUnlocked()
-            findItem(R.id.restore).isVisible = threadItems.isNotEmpty() && isRecycleBin
+            findItem(R.id.restore).isVisible = threadItems.isNotEmpty() && isRecycleBin && AdminSession.isUnlocked()
             findItem(R.id.archive).isVisible =
                 threadItems.isNotEmpty() && conversation?.isArchived == false && !isRecycleBin && archiveAvailable
             findItem(R.id.unarchive).isVisible =
@@ -745,7 +745,8 @@ class ThreadActivity : SimpleActivity() {
         fromRecycleBin: Boolean,
     ): Boolean {
         val destructive = messagesToRemove.any { it.isScheduled || (!toRecycleBin && !fromRecycleBin) }
-        return !destructive || DeletionPolicy.instance
+        val requiresAuth = destructive || fromRecycleBin
+        return !requiresAuth || DeletionPolicy.instance
             .requireDeletionAllowed(AdminSession.currentToken(), "thread_messages")
     }
 
@@ -790,7 +791,11 @@ class ThreadActivity : SimpleActivity() {
                 if (toRecycleBin) {
                     moveMessageToRecycleBin(messageId)
                 } else if (fromRecycleBin) {
-                    restoreMessageFromRecycleBin(messageId)
+                    val restored = restoreMessageFromRecycleBin(messageId)
+                    if (!restored) {
+                        runOnUiThread { refreshMessages() }
+                        return@forEach
+                    }
                 } else {
                     deleteMessage(messageId, message.isMMS)
                 }
@@ -1248,12 +1253,15 @@ class ThreadActivity : SimpleActivity() {
     }
 
     private fun askConfirmRestoreAll() {
+        if (!AdminSession.isUnlocked()) return
         ConfirmationDialog(this, getString(R.string.restore_confirmation)) {
             ensureBackgroundThread {
-                restoreAllMessagesFromRecycleBinForConversation(threadId)
-                runOnUiThread {
-                    refreshConversations()
-                    finish()
+                val restored = restoreAllMessagesFromRecycleBinForConversation(threadId)
+                if (restored) {
+                    runOnUiThread {
+                        refreshConversations()
+                        finish()
+                    }
                 }
             }
         }

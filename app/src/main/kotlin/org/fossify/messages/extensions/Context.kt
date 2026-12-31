@@ -971,10 +971,13 @@ fun Context.emptyMessagesRecycleBinForConversation(threadId: Long) {
     }
 }
 
-fun Context.restoreAllMessagesFromRecycleBinForConversation(threadId: Long) {
+fun Context.restoreAllMessagesFromRecycleBinForConversation(threadId: Long): Boolean {
     if (!DeletionPolicy.instance
-        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_conversation_empty")) return
+        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_conversation_empty")) {
+        return false
+    }
     messagesDB.deleteThreadMessagesFromRecycleBin(threadId)
+    return true
 }
 
 fun Context.moveMessageToRecycleBin(id: Long) {
@@ -985,13 +988,17 @@ fun Context.moveMessageToRecycleBin(id: Long) {
     }
 }
 
-fun Context.restoreMessageFromRecycleBin(id: Long) {
+fun Context.restoreMessageFromRecycleBin(id: Long): Boolean {
     if (!DeletionPolicy.instance
-        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_message_empty")) return
-    try {
+        .requireDeletionAllowed(AdminSession.currentToken(), "recycle_bin_message_empty")) {
+        return false
+    }
+    return try {
         messagesDB.deleteFromRecycleBin(id)
+        true
     } catch (e: Exception) {
         showErrorToast(e)
+        false
     }
 }
 

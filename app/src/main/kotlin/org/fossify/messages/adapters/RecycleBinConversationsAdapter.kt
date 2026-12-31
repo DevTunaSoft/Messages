@@ -19,7 +19,9 @@ class RecycleBinConversationsAdapter(
     override fun getActionMenuId() = R.menu.cab_recycle_bin_conversations
 
     override fun prepareActionMode(menu: Menu) {
-        menu.findItem(R.id.cab_delete)?.isVisible = AdminSession.isUnlocked()
+        val unlocked = AdminSession.isUnlocked()
+        menu.findItem(R.id.cab_delete)?.isVisible = unlocked
+        menu.findItem(R.id.cab_restore)?.isVisible = unlocked
     }
 
     override fun actionItemPressed(id: Int) {
@@ -63,6 +65,7 @@ class RecycleBinConversationsAdapter(
     }
 
     private fun askConfirmRestore() {
+        if (!AdminSession.isUnlocked()) return
         val itemsCnt = selectedKeys.size
         val items = resources.getQuantityString(R.plurals.delete_conversations, itemsCnt, itemsCnt)
 
@@ -82,11 +85,18 @@ class RecycleBinConversationsAdapter(
         }
 
         val conversationsToRemove = currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
+        val restored = mutableListOf<Conversation>()
         conversationsToRemove.forEach {
-            activity.restoreAllMessagesFromRecycleBinForConversation(it.threadId)
+            if (activity.restoreAllMessagesFromRecycleBinForConversation(it.threadId)) {
+                restored.add(it)
+            }
         }
 
-        removeConversationsFromList(conversationsToRemove)
+        if (restored.isNotEmpty()) {
+            removeConversationsFromList(restored)
+        } else {
+            activity.runOnUiThread { finishActMode() }
+        }
     }
 
     private fun removeConversationsFromList(removedConversations: List<Conversation>) {

@@ -192,10 +192,11 @@ dependencies {
 }
 
 project.afterEvaluate {
-    val releaseTask = tasks.named("assembleFossRelease") {
-        dependsOn(tasks.named("verifyReleaseVerifier"))
-    }
-    val gplayReleaseTask = tasks.named("assembleGplayRelease") {
+    tasks.matching { task ->
+        task.name != "verifyReleaseVerifier" &&
+            task.name.endsWith("Release") &&
+            (task.name.startsWith("assemble") || task.name.startsWith("bundle") || task.name.startsWith("package"))
+    }.configureEach {
         dependsOn(tasks.named("verifyReleaseVerifier"))
     }
 }

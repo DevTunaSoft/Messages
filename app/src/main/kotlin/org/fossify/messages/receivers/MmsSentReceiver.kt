@@ -13,7 +13,7 @@ import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.extensions.toast
 import org.fossify.messages.admin.Diagnostics
 import org.fossify.messages.archive.ArchiveStatus
-import org.fossify.messages.extensions.deleteMessage
+import org.fossify.messages.extensions.purgeMessage
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.helpers.refreshMessages
 import org.fossify.messages.messaging.getMmsSendingError
@@ -65,7 +65,7 @@ class MmsSentReceiver : SendStatusReceiver() {
 
         // In case of resent message, delete original to prevent duplication
         if (originalResentMessageId != -1L) {
-            context.deleteMessage(originalResentMessageId, true, internal = true)
+            context.purgeMessage(originalResentMessageId, true)
         }
 
         val filePath = intent.getStringExtra(EXTRA_FILE_PATH)

@@ -783,7 +783,8 @@ class ThreadActivity : SimpleActivity() {
         messagesToRemove.forEach { message ->
             val messageId = message.id
             if (message.isScheduled) {
-                deleteScheduledMessage(messageId, internal = true)
+                // Scheduled cancel is IT-protected in the UI; the gate was already checked.
+                deleteScheduledMessage(messageId)
                 cancelScheduleSendPendingIntent(messageId)
             } else {
                 if (toRecycleBin) {
@@ -791,7 +792,7 @@ class ThreadActivity : SimpleActivity() {
                 } else if (fromRecycleBin) {
                     restoreMessageFromRecycleBin(messageId)
                 } else {
-                    deleteMessage(messageId, message.isMMS, internal = true)
+                    deleteMessage(messageId, message.isMMS)
                 }
             }
         }
@@ -2018,7 +2019,7 @@ class ThreadActivity : SimpleActivity() {
             AudioPlayerManager.release(it.getUri())
         }
         ensureBackgroundThread {
-            deleteScheduledMessage(messageId, internal = true)
+            deleteScheduledMessage(messageId)
             cancelScheduleSendPendingIntent(messageId)
             refreshMessages()
         }

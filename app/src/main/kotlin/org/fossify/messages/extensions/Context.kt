@@ -921,8 +921,8 @@ fun Context.removeAllArchivedConversations(callback: (() -> Unit)? = null) {
     }
 }
 
-fun Context.deleteConversation(threadId: Long, internal: Boolean = false) {
-    if (!internal && !DeletionPolicy.instance
+fun Context.deleteConversation(threadId: Long) {
+    if (!DeletionPolicy.instance
         .requireDeletionAllowed(AdminSession.currentToken(), "conversation")) return
     var uri = Sms.CONTENT_URI
     val selection = "${Sms.THREAD_ID} = ?"
@@ -1022,9 +1022,14 @@ fun Context.updateConversationArchivedStatus(threadId: Long, archived: Boolean) 
     }
 }
 
-fun Context.deleteMessage(id: Long, isMMS: Boolean, internal: Boolean = false) {
-    if (!internal && !DeletionPolicy.instance
+fun Context.deleteMessage(id: Long, isMMS: Boolean) {
+    if (!DeletionPolicy.instance
         .requireDeletionAllowed(AdminSession.currentToken(), "message")) return
+    purgeMessage(id, isMMS)
+}
+
+/** Automatic system cleanup (e.g. resend dedupe) — not a user-initiated deletion. */
+fun Context.purgeMessage(id: Long, isMMS: Boolean) {
     val uri = if (isMMS) Mms.CONTENT_URI else Sms.CONTENT_URI
     val selection = "${Sms._ID} = ?"
     val selectionArgs = arrayOf(id.toString())
@@ -1036,9 +1041,14 @@ fun Context.deleteMessage(id: Long, isMMS: Boolean, internal: Boolean = false) {
     }
 }
 
-fun Context.deleteScheduledMessage(messageId: Long, internal: Boolean = false) {
-    if (!internal && !DeletionPolicy.instance
+fun Context.deleteScheduledMessage(messageId: Long) {
+    if (!DeletionPolicy.instance
         .requireDeletionAllowed(AdminSession.currentToken(), "scheduled_message")) return
+    purgeScheduledMessage(messageId)
+}
+
+/** Automatic scheduled-message cleanup (send completed / expired maintenance) — not user deletion. */
+fun Context.purgeScheduledMessage(messageId: Long) {
     try {
         messagesDB.delete(messageId)
     } catch (e: Exception) {
@@ -1223,8 +1233,7 @@ fun Context.saveSmsDraft(body: String, threadId: Long) {
 }
 
 fun Context.deleteSmsDraft(threadId: Long) {
-    if (!DeletionPolicy.instance
-        .requireDeletionAllowed(AdminSession.currentToken(), "sms_draft")) return
+    // Draft cleanup is automatic app state maintenance, not IT-protected user deletion.
     try {
         draftsDB.delete(threadId)
     } catch (e: Exception) {
@@ -1381,14 +1390,13 @@ fun Context.updateScheduledMessagesThreadId(messages: List<Message>, newThreadId
 }
 
 fun Context.clearExpiredScheduledMessages(threadId: Long, messagesToDelete: List<Message>? = null) {
-    if (!DeletionPolicy.instance
-        .requireDeletionAllowed(AdminSession.currentToken(), "scheduled_message_cleanup")) return
+    // Expired scheduled-message cleanup is automatic maintenance, not IT-protected user deletion.
     val messages = messagesToDelete ?: messagesDB.getScheduledThreadMessages(threadId)
     val cutoff = System.currentTimeMillis() - 1.minutes.inWholeMilliseconds
 
     try {
         messages.filter { it.isScheduled && it.millis() < cutoff }.forEach { msg ->
-            messagesDB.delete(msg.id)
+            purgeScheduledMessage(msg.id)
         }
         if (messages.filterNot { it.isScheduled && it.millis() < cutoff }.isEmpty()) {
             // delete empty temporary thread

@@ -9,7 +9,7 @@ import android.os.PowerManager
 import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.extensions.conversationsDB
-import org.fossify.messages.extensions.deleteScheduledMessage
+import org.fossify.messages.extensions.purgeScheduledMessage
 import org.fossify.messages.extensions.getAddresses
 import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.helpers.SCHEDULED_MESSAGE_ID
@@ -63,7 +63,7 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
             }
 
             // delete temporary conversation and message as it's already persisted to the telephony db now
-            context.deleteScheduledMessage(messageId, internal = true)
+            context.purgeScheduledMessage(messageId)
             context.conversationsDB.deleteThreadId(messageId)
             refreshMessages()
             refreshConversations()

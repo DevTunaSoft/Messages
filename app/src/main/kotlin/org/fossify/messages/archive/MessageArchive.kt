@@ -141,8 +141,7 @@ object MessageArchive {
 
     /** Requires a live IT token; returns no records without one. */
     fun list(context: Context, term: String = "", token: AdminToken? = null): List<ArchivedMessage> {
-        if (!DeletionPolicy.instance.canDelete(token)) return emptyList()
-        return runCatching {
+        return listAuthorized(term, token, DeletionPolicy.instance) {
             val dao = context.archiveDB.dao()
             if (term.isBlank()) {
                 dao.latest(MAX_LISTED)
@@ -156,7 +155,17 @@ object MessageArchive {
                     ),
                 )
             }
-        }.getOrElse {
+        }
+    }
+
+    internal fun listAuthorized(
+        @Suppress("UNUSED_PARAMETER") term: String,
+        token: AdminToken?,
+        policy: DeletionPolicy,
+        fetch: () -> List<ArchivedMessage>,
+    ): List<ArchivedMessage> {
+        if (!policy.canDelete(token)) return emptyList()
+        return runCatching { fetch() }.getOrElse {
             Diagnostics.record("archive_query_failed", mapOf("reason" to it.javaClass.simpleName))
             emptyList()
         }
@@ -164,22 +173,27 @@ object MessageArchive {
 
     /** Requires a live IT token; logs only the number of records, never their content. */
     fun delete(context: Context, keys: Collection<String>): Int {
-        if (!DeletionPolicy.instance.requireDeletionAllowed(
-                AdminSession.currentToken(), "archive_delete"
-            )
-        ) {
+        return deleteAuthorized(keys, AdminSession.currentToken(), DeletionPolicy.instance) { key ->
+            val dao = context.archiveDB.dao()
+            val record = dao.get(key) ?: return@deleteAuthorized false
+            directory(context, key).deleteRecursively()
+            dao.delete(key)
+            true
+        }
+    }
+
+    internal fun deleteAuthorized(
+        keys: Collection<String>,
+        token: AdminToken?,
+        policy: DeletionPolicy,
+        deleteOne: (String) -> Boolean,
+    ): Int {
+        if (!policy.requireDeletionAllowed(token, "archive_delete")) {
             return 0
         }
         val deleted = runCatching {
-            val dao = context.archiveDB.dao()
             var count = 0
-            keys.forEach { key ->
-                dao.get(key)?.let {
-                    directory(context, key).deleteRecursively()
-                    dao.delete(key)
-                    count++
-                }
-            }
+            keys.forEach { key -> if (deleteOne(key)) count++ }
             count
         }.getOrElse {
             Diagnostics.record("archive_delete_failed", mapOf("reason" to it.javaClass.simpleName))
@@ -201,20 +215,26 @@ object MessageArchive {
 
     typealias SmsBatchQuery = (olderThan: SmsCursor?, limit: Int) -> SmsBatch
 
-    /** Query a batch of MMS messages across all threads, older than the given seconds timestamp.
-     * Production implementation uses [getMMS] with threadId = null (all threads).
+    /** Query a batch of MMS messages across all threads, older than the given cursor.
+     * Production implementation queries the MMS content provider directly (no thread filter).
+     * MMS.DATE is in seconds; cursor uses date+_id to avoid skipping same-second rows.
      */
-    typealias MmsBatchQuery = (olderThanSeconds: Int?, limit: Int) -> List<Message>
+    data class MmsCursor(val dateSeconds: Int, val id: Long)
+    data class MmsBatch(val messages: List<Message>, val oldest: MmsCursor?)
+
+    typealias MmsBatchQuery = (olderThan: MmsCursor?, limit: Int) -> MmsBatch
 
     /** Bounded reconciliation pass: captures provider messages missing from the archive.
      * Safe to call multiple times; only one reconciliation runs at a time.
-     * Uses production provider queries for SMS and MMS.
+     * Uses production provider queries for SMS and MMS. Limited to archive retention window.
      */
-    fun reconcile(context: Context) {
+    fun reconcile(context: Context, nowMillis: Long = System.currentTimeMillis()) {
+        val cutoffMillis = cutoff(nowMillis)
+        val cutoffSeconds = (cutoffMillis / 1000).toInt()
         reconcile(
             context = context,
-            smsQuery = { olderThan, limit -> querySmsBatch(context, olderThan, limit) },
-            mmsQuery = { olderThanSeconds, limit -> queryMmsBatch(context, olderThanSeconds, limit) },
+            smsQuery = { olderThan, limit -> querySmsBatch(context, olderThan, limit, cutoffMillis) },
+            mmsQuery = { olderThan, limit -> queryMmsBatch(context, olderThan, limit, cutoffSeconds) },
             pageSize = RECONCILE_BATCH_SIZE,
         )
     }
@@ -275,9 +295,9 @@ object MessageArchive {
         return reconciled
     }
 
-    /** Pages MMS messages across all threads using a date-based cursor.
-     * MMS.DATE and Message.date are both seconds. Dedupe is handled by the
-     * capture callback.
+    /** Pages MMS messages across all threads using a date+id cursor.
+     * MMS.DATE and Message.date are both seconds. Cursor uses raw provider
+     * seconds and _id so rows sharing a timestamp are not skipped or repeated.
      */
     internal fun reconcileMmsPages(
         mmsQuery: MmsBatchQuery,
@@ -285,41 +305,49 @@ object MessageArchive {
         capture: (List<Message>) -> Int,
     ): Int {
         var reconciled = 0
-        var olderThanSeconds: Int? = null  // null = no filter, start from newest
+        var olderThan: MmsCursor? = null  // null = no filter, start from newest
         var shouldContinue = true
         while (shouldContinue) {
-            val batch = mmsQuery(olderThanSeconds, pageSize)
-            val hasMessages = batch.isNotEmpty()
+            val batch = mmsQuery(olderThan, pageSize)
+            val hasMessages = batch.messages.isNotEmpty()
             if (hasMessages) {
-                reconciled += capture(batch)
+                reconciled += capture(batch.messages)
             }
-            val oldest = batch.minOfOrNull { it.date }
-            shouldContinue = hasMessages && batch.size >= pageSize && oldest != null
+            val oldest = batch.oldest
+            shouldContinue = hasMessages && batch.messages.size >= pageSize && oldest != null
             if (shouldContinue) {
-                olderThanSeconds = oldest
+                olderThan = oldest
             }
         }
         return reconciled
     }
 
     /** Production SMS batch query: queries all threads, ordered by date DESC, _id DESC.
-     * date units: milliseconds (Sms.DATE is in millis).
+     * date units: milliseconds (Sms.DATE is in millis). Limited to the archive window.
      */
-    internal fun querySmsBatch(context: Context, olderThan: SmsCursor?, limit: Int): SmsBatch {
-        val (selection, selectionArgs) = smsSelection(olderThan)
+    internal fun querySmsBatch(
+        context: Context,
+        olderThan: SmsCursor?,
+        limit: Int,
+        cutoffMillis: Long = 0L,
+    ): SmsBatch {
+        val (selection, selectionArgs) = smsSelection(olderThan, cutoffMillis)
         val sortOrder = smsSortOrder(limit)
         return querySmsCursor(context, selection, selectionArgs, sortOrder)
     }
 
-    /** Production MMS batch query: queries all threads via [getMMS] with threadId = null.
-     * date units: seconds (Mms.DATE is in seconds).
+    /** Production MMS batch query: queries all threads, ordered by date DESC, _id DESC.
+     * date units: seconds (Mms.DATE is in seconds). Limited to the archive window.
      */
-    internal fun queryMmsBatch(context: Context, olderThanSeconds: Int?, limit: Int): List<Message> {
-        return context.getMMS(
-            threadId = null,
-            dateFrom = olderThanSeconds ?: -1,
-            sortOrder = "date DESC LIMIT $limit",
-        )
+    internal fun queryMmsBatch(
+        context: Context,
+        olderThan: MmsCursor?,
+        limit: Int,
+        cutoffSeconds: Int = 0,
+    ): MmsBatch {
+        val (selection, selectionArgs) = mmsSelection(olderThan, cutoffSeconds)
+        val sortOrder = mmsSortOrder(limit)
+        return queryMmsCursor(context, selection, selectionArgs, sortOrder)
     }
 
     // =========================================================================
@@ -327,21 +355,24 @@ object MessageArchive {
     // =========================================================================
 
     /** Builds SMS selection and args for a date+id cursor across all threads.
-     * No THREAD_ID filter: queries every thread.
+     * No THREAD_ID filter: queries every thread. Applies archive retention cutoff.
      */
-    internal fun smsSelection(olderThan: SmsCursor?): Pair<String, Array<String>?> {
-        val selection = if (olderThan == null) {
-            ""
-        } else {
-            "${Sms.DATE} < ? OR (${Sms.DATE} = ? AND ${Sms._ID} < ?)"
-        }
-        val selectionArgs = if (olderThan == null) {
-            null
-        } else {
+    internal fun smsSelection(olderThan: SmsCursor?, cutoffMillis: Long = 0L): Pair<String, Array<String>?> {
+        val parts = mutableListOf<String>()
+        val args = mutableListOf<String>()
+        if (olderThan != null) {
+            parts.add("(${Sms.DATE} < ? OR (${Sms.DATE} = ? AND ${Sms._ID} < ?))")
             val millis = olderThan.dateMillis.toString()
-            arrayOf(millis, millis, olderThan.id.toString())
+            args.add(millis)
+            args.add(millis)
+            args.add(olderThan.id.toString())
         }
-        return selection to selectionArgs
+        if (cutoffMillis > 0L) {
+            parts.add("${Sms.DATE} >= ?")
+            args.add(cutoffMillis.toString())
+        }
+        val selection = parts.joinToString(" AND ")
+        return selection to if (args.isEmpty()) null else args.toTypedArray()
     }
 
     /** SMS sort order: newest first, deterministic tie-break, bounded by limit. */
@@ -349,12 +380,67 @@ object MessageArchive {
         return "${Sms.DATE} DESC, ${Sms._ID} DESC LIMIT $limit"
     }
 
-    /** Builds MMS selection for a date-curved query across all threads.
-     * MMS date is in seconds; no THREAD_ID filter.
+    /** Builds MMS selection and args for a date+id cursor across all threads.
+     * MMS date is in seconds; no THREAD_ID filter. Applies archive retention cutoff.
      */
-    internal fun mmsSelection(olderThanSeconds: Int?): Pair<String?, Array<String>?> {
-        val selection = if (olderThanSeconds == null) null else "date < ${olderThanSeconds}"
-        return selection to null
+    internal fun mmsSelection(olderThan: MmsCursor?, cutoffSeconds: Int = 0): Pair<String, Array<String>?> {
+        val parts = mutableListOf<String>()
+        val args = mutableListOf<String>()
+        if (olderThan != null) {
+            parts.add("(${Mms.DATE} < ? OR (${Mms.DATE} = ? AND ${Mms._ID} < ?))")
+            val seconds = olderThan.dateSeconds.toString()
+            args.add(seconds)
+            args.add(seconds)
+            args.add(olderThan.id.toString())
+        }
+        if (cutoffSeconds > 0) {
+            parts.add("${Mms.DATE} >= ?")
+            args.add(cutoffSeconds.toString())
+        }
+        val selection = parts.joinToString(" AND ")
+        return selection to if (args.isEmpty()) null else args.toTypedArray()
+    }
+
+    /** MMS sort order: newest first, deterministic tie-break, bounded by limit. */
+    internal fun mmsSortOrder(limit: Int): String {
+        return "${Mms.DATE} DESC, ${Mms._ID} DESC LIMIT $limit"
+    }
+
+    /** Queries MMS cursor across all threads and maps rows to [Message].
+     * Returns raw provider seconds+id of the oldest row so paging can advance
+     * without skipping/repeating rows that share a timestamp.
+     */
+    private fun queryMmsCursor(
+        context: Context,
+        selection: String,
+        selectionArgs: Array<String>?,
+        sortOrder: String,
+    ): MmsBatch {
+        val projection = arrayOf(Mms._ID, Mms.DATE)
+        return context.contentResolver.query(
+            Mms.CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            sortOrder,
+        ).use { cursor ->
+            if (cursor == null) return MmsBatch(emptyList(), null)
+            val messages = mutableListOf<Message>()
+            var oldest: MmsCursor? = null
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(cursor.getColumnIndexOrThrow(Mms._ID))
+                val dateSeconds = cursor.getInt(cursor.getColumnIndexOrThrow(Mms.DATE))
+                oldest = when {
+                    oldest == null -> MmsCursor(dateSeconds, id)
+                    dateSeconds < oldest.dateSeconds -> MmsCursor(dateSeconds, id)
+                    dateSeconds == oldest.dateSeconds && id < oldest.id -> MmsCursor(dateSeconds, id)
+                    else -> oldest
+                }
+                val uri = android.net.Uri.withAppendedPath(Mms.CONTENT_URI, id.toString())
+                context.getMMS(messageUri = uri)?.let { messages.add(it) }
+            }
+            MmsBatch(messages, oldest)
+        }
     }
 
     /** Queries SMS cursor across all threads and maps rows to [Message].

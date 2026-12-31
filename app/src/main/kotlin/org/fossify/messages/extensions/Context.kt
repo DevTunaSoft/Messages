@@ -1030,13 +1030,12 @@ fun Context.updateConversationArchivedStatus(threadId: Long, archived: Boolean) 
 }
 
 fun Context.deleteMessage(id: Long, isMMS: Boolean) {
-    if (!DeletionPolicy.instance
-        .requireDeletionAllowed(AdminSession.currentToken(), "message")) return
+    if (!DeletionPolicy.instance.requireDeletionAllowed(AdminSession.currentToken(), "message")) return
     purgeMessage(id, isMMS)
 }
 
 /** Automatic system cleanup (e.g. resend dedupe) — not a user-initiated deletion. */
-fun Context.purgeMessage(id: Long, isMMS: Boolean) {
+internal fun Context.purgeMessage(id: Long, isMMS: Boolean) {
     val uri = if (isMMS) Mms.CONTENT_URI else Sms.CONTENT_URI
     val selection = "${Sms._ID} = ?"
     val selectionArgs = arrayOf(id.toString())
@@ -1055,7 +1054,7 @@ fun Context.deleteScheduledMessage(messageId: Long) {
 }
 
 /** Automatic scheduled-message cleanup (send completed / expired maintenance) — not user deletion. */
-fun Context.purgeScheduledMessage(messageId: Long) {
+internal fun Context.purgeScheduledMessage(messageId: Long) {
     try {
         messagesDB.delete(messageId)
     } catch (e: Exception) {
@@ -1240,7 +1239,15 @@ fun Context.saveSmsDraft(body: String, threadId: Long) {
 }
 
 fun Context.deleteSmsDraft(threadId: Long) {
-    // Draft cleanup is automatic app state maintenance, not IT-protected user deletion.
+    // User-initiated draft deletion is IT-protected.
+    if (!DeletionPolicy.instance.requireDeletionAllowed(AdminSession.currentToken(), "sms_draft")) {
+        return
+    }
+    purgeSmsDraft(threadId)
+}
+
+/** Automatic draft cleanup during normal compose/send flow — not user-initiated deletion. */
+internal fun Context.purgeSmsDraft(threadId: Long) {
     try {
         draftsDB.delete(threadId)
     } catch (e: Exception) {

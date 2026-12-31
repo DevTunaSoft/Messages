@@ -194,7 +194,7 @@ class MessageArchiveReconcileTest {
     fun emptyMmsBatchTerminatesImmediately() {
         var queryCalls = 0
         val captured = MessageArchive.reconcileMmsPages(
-            mmsQuery = { _, _ -> queryCalls++; emptyList() },
+            mmsQuery = { _, _ -> queryCalls++; MessageArchive.MmsBatch(emptyList(), null) },
             pageSize = 10,
             capture = { it.size },
         )
@@ -205,13 +205,16 @@ class MessageArchiveReconcileTest {
     @Test
     fun shortMmsBatchTerminatesAfterOnePage() {
         var queryCalls = 0
-        var lastOlderThan: Int? = Int.MIN_VALUE
+        var lastOlderThan: MessageArchive.MmsCursor? = MessageArchive.MmsCursor(-1, -1)
         val captured = MessageArchive.reconcileMmsPages(
-            mmsQuery = { olderThanSeconds, limit ->
+            mmsQuery = { olderThan, limit ->
                 queryCalls++
-                lastOlderThan = olderThanSeconds
+                lastOlderThan = olderThan
                 assertEquals(10, limit)
-                listOf(mms(1L, 5000), mms(2L, 4000))
+                MessageArchive.MmsBatch(
+                    messages = listOf(mms(1L, 5000), mms(2L, 4000)),
+                    oldest = MessageArchive.MmsCursor(4000, 2L),
+                )
             },
             pageSize = 10,
             capture = { it.size },
@@ -224,16 +227,22 @@ class MessageArchiveReconcileTest {
     @Test
     fun mmsCursorUsesSecondsAndAdvancesAcrossPages() {
         var queryCalls = 0
-        val cursors = mutableListOf<Int?>()
+        val cursors = mutableListOf<MessageArchive.MmsCursor?>()
         val ids = mutableListOf<Long>()
         val captured = MessageArchive.reconcileMmsPages(
-            mmsQuery = { olderThanSeconds, _ ->
+            mmsQuery = { olderThan, _ ->
                 queryCalls++
-                cursors += olderThanSeconds
+                cursors += olderThan
                 when (queryCalls) {
-                    1 -> listOf(mms(1L, 10000, 1), mms(2L, 9000, 2))
-                    2 -> listOf(mms(3L, 8000, 3), mms(4L, 7000, 4))
-                    3 -> emptyList()
+                    1 -> MessageArchive.MmsBatch(
+                        listOf(mms(1L, 10000, 1), mms(2L, 9000, 2)),
+                        MessageArchive.MmsCursor(9000, 2L),
+                    )
+                    2 -> MessageArchive.MmsBatch(
+                        listOf(mms(3L, 8000, 3), mms(4L, 7000, 4)),
+                        MessageArchive.MmsCursor(7000, 4L),
+                    )
+                    3 -> MessageArchive.MmsBatch(emptyList(), null)
                     else -> error("unexpected query call $queryCalls")
                 }
             },
@@ -243,7 +252,14 @@ class MessageArchiveReconcileTest {
 
         assertEquals(4, captured)
         assertEquals(3, queryCalls)
-        assertEquals(listOf<Int?>(null, 9000, 7000), cursors)
+        assertEquals(
+            listOf<MessageArchive.MmsCursor?>(
+                null,
+                MessageArchive.MmsCursor(9000, 2L),
+                MessageArchive.MmsCursor(7000, 4L),
+            ),
+            cursors,
+        )
         assertEquals(listOf(1L, 2L, 3L, 4L), ids)
     }
 
@@ -254,8 +270,11 @@ class MessageArchiveReconcileTest {
             mmsQuery = { _, _ ->
                 queryCalls++
                 when (queryCalls) {
-                    1 -> listOf(mms(1L, 30), mms(2L, 20))
-                    2 -> listOf(mms(3L, 10))
+                    1 -> MessageArchive.MmsBatch(
+                        listOf(mms(1L, 30), mms(2L, 20)),
+                        MessageArchive.MmsCursor(20, 2L),
+                    )
+                    2 -> MessageArchive.MmsBatch(listOf(mms(3L, 10)), MessageArchive.MmsCursor(10, 3L))
                     else -> error("unexpected query call $queryCalls")
                 }
             },
@@ -264,6 +283,49 @@ class MessageArchiveReconcileTest {
         )
         assertEquals(3, captured)
         assertEquals(2, queryCalls)
+    }
+
+    @Test
+    fun mmsCursorDoesNotSkipSameSecondMessagesAcrossPages() {
+        // More same-second messages than fit on one page; cursor must use date+_id.
+        var queryCalls = 0
+        val cursors = mutableListOf<MessageArchive.MmsCursor?>()
+        val ids = mutableListOf<Long>()
+        val captured = MessageArchive.reconcileMmsPages(
+            mmsQuery = { olderThan, _ ->
+                queryCalls++
+                cursors += olderThan
+                when (queryCalls) {
+                    1 -> MessageArchive.MmsBatch(
+                        listOf(mms(10L, 100, 1), mms(9L, 100, 2)),
+                        MessageArchive.MmsCursor(100, 9L),
+                    )
+                    2 -> MessageArchive.MmsBatch(
+                        listOf(mms(8L, 100, 3), mms(7L, 100, 4)),
+                        MessageArchive.MmsCursor(100, 7L),
+                    )
+                    3 -> MessageArchive.MmsBatch(
+                        listOf(mms(6L, 99, 5)),
+                        MessageArchive.MmsCursor(99, 6L),
+                    )
+                    else -> error("unexpected query call $queryCalls")
+                }
+            },
+            pageSize = 2,
+            capture = { batch -> ids += batch.map { it.id }; batch.size },
+        )
+
+        assertEquals(5, captured)
+        assertEquals(3, queryCalls)
+        assertEquals(
+            listOf<MessageArchive.MmsCursor?>(
+                null,
+                MessageArchive.MmsCursor(100, 9L),
+                MessageArchive.MmsCursor(100, 7L),
+            ),
+            cursors,
+        )
+        assertEquals(listOf(10L, 9L, 8L, 7L, 6L), ids)
     }
 
     // -----------------------------------------------------------------------
@@ -280,7 +342,7 @@ class MessageArchiveReconcileTest {
 
         val cursor = MessageArchive.SmsCursor(dateMillis = 1_700_000_000_123L, id = 42L)
         val (selectionNext, argsNext) = MessageArchive.smsSelection(cursor)
-        assertEquals("date < ? OR (date = ? AND _id < ?)", selectionNext)
+        assertEquals("(date < ? OR (date = ? AND _id < ?))", selectionNext)
         assertFalse(selectionNext.contains("THREAD_ID"))
         assertEquals(listOf("1700000000123", "1700000000123", "42"), argsNext?.toList())
     }
@@ -292,31 +354,88 @@ class MessageArchiveReconcileTest {
     }
 
     @Test
-    fun mmsProductionSelectionHasNoThreadFilter() {
+    fun mmsProductionSelectionHasNoThreadFilterAndUsesDateIdCursor() {
         val (selectionFirst, argsFirst) = MessageArchive.mmsSelection(null)
-        assertNull(selectionFirst)
+        assertEquals("", selectionFirst)
         assertNull(argsFirst)
 
-        val (selectionNext, argsNext) = MessageArchive.mmsSelection(1700000000)
-        assertEquals("date < 1700000000", selectionNext)
-        val next = requireNotNull(selectionNext)
-        assertFalse(next.contains("THREAD_ID"))
-        assertFalse(next.contains("thread_id"))
-        assertNull(argsNext)
+        val cursor = MessageArchive.MmsCursor(dateSeconds = 1_700_000_000, id = 42L)
+        val (selectionNext, argsNext) = MessageArchive.mmsSelection(cursor)
+        assertEquals("(date < ? OR (date = ? AND _id < ?))", selectionNext)
+        assertFalse(selectionNext.contains("THREAD_ID"))
+        assertFalse(selectionNext.contains("thread_id"))
+        assertEquals(listOf("1700000000", "1700000000", "42"), argsNext?.toList())
     }
 
     @Test
-    fun reconcileMmsPagesPassesNullCursorThenOldestSeconds() {
-        val seen = mutableListOf<Int?>()
+    fun mmsSortOrderIsDateDescIdDescWithLimit() {
+        assertEquals("date DESC, _id DESC LIMIT 50", MessageArchive.mmsSortOrder(50))
+        assertEquals("date DESC, _id DESC LIMIT 200", MessageArchive.mmsSortOrder(200))
+    }
+
+    @Test
+    fun smsSelectionAppliesRetentionCutoffBoundary() {
+        val now = 1_800_000_000_000L
+        val cutoffMillis = MessageArchive.cutoff(now) // 183 days before now, millis
+        val (selection, args) = MessageArchive.smsSelection(null, cutoffMillis)
+        assertEquals("date >= ?", selection)
+        assertEquals(listOf(cutoffMillis.toString()), args?.toList())
+
+        val cursor = MessageArchive.SmsCursor(dateMillis = cutoffMillis + 1000L, id = 7L)
+        val (sel2, args2) = MessageArchive.smsSelection(cursor, cutoffMillis)
+        assertEquals("(date < ? OR (date = ? AND _id < ?)) AND date >= ?", sel2)
+        assertEquals(
+            listOf(
+                (cutoffMillis + 1000L).toString(),
+                (cutoffMillis + 1000L).toString(),
+                "7",
+                cutoffMillis.toString(),
+            ),
+            args2?.toList(),
+        )
+    }
+
+    @Test
+    fun mmsSelectionAppliesRetentionCutoffBoundary() {
+        val now = 1_800_000_000_000L
+        val cutoffSeconds = (MessageArchive.cutoff(now) / 1000).toInt()
+        val (selection, args) = MessageArchive.mmsSelection(null, cutoffSeconds)
+        assertEquals("date >= ?", selection)
+        assertEquals(listOf(cutoffSeconds.toString()), args?.toList())
+
+        val cursor = MessageArchive.MmsCursor(dateSeconds = cutoffSeconds + 1, id = 9L)
+        val (sel2, args2) = MessageArchive.mmsSelection(cursor, cutoffSeconds)
+        assertEquals("(date < ? OR (date = ? AND _id < ?)) AND date >= ?", sel2)
+        assertEquals(
+            listOf(
+                (cutoffSeconds + 1).toString(),
+                (cutoffSeconds + 1).toString(),
+                "9",
+                cutoffSeconds.toString(),
+            ),
+            args2?.toList(),
+        )
+    }
+
+    @Test
+    fun reconcileMmsPagesPassesNullCursorThenOldestDateId() {
+        val seen = mutableListOf<MessageArchive.MmsCursor?>()
         MessageArchive.reconcileMmsPages(
-            mmsQuery = { olderThanSeconds, _ ->
-                seen += olderThanSeconds
-                if (olderThanSeconds == null) listOf(mms(10L, 500), mms(11L, 400)) else emptyList()
+            mmsQuery = { olderThan, _ ->
+                seen += olderThan
+                if (olderThan == null) {
+                    MessageArchive.MmsBatch(
+                        listOf(mms(10L, 500), mms(11L, 400)),
+                        MessageArchive.MmsCursor(400, 11L),
+                    )
+                } else {
+                    MessageArchive.MmsBatch(emptyList(), null)
+                }
             },
             pageSize = 2,
             capture = { it.size },
         )
-        assertEquals(listOf<Int?>(null, 400), seen)
+        assertEquals(listOf<MessageArchive.MmsCursor?>(null, MessageArchive.MmsCursor(400, 11L)), seen)
     }
 
     @Test

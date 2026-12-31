@@ -128,6 +128,7 @@ import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.deleteMessage
 import org.fossify.messages.extensions.deleteScheduledMessage
 import org.fossify.messages.extensions.deleteSmsDraft
+import org.fossify.messages.extensions.purgeSmsDraft
 import org.fossify.messages.extensions.dialNumber
 import org.fossify.messages.extensions.emptyMessagesRecycleBinForConversation
 import org.fossify.messages.extensions.filterNotInByKey
@@ -351,7 +352,7 @@ class ThreadActivity : SimpleActivity() {
             if (draftMessage.isNotEmpty() && getAttachmentSelections().isEmpty()) {
                 saveSmsDraft(draftMessage, threadId)
             } else {
-                deleteSmsDraft(threadId)
+                purgeSmsDraft(threadId)
             }
         }
     }
@@ -787,18 +788,16 @@ class ThreadActivity : SimpleActivity() {
                 // Scheduled cancel is IT-protected in the UI; the gate was already checked.
                 deleteScheduledMessage(messageId)
                 cancelScheduleSendPendingIntent(messageId)
-            } else {
-                if (toRecycleBin) {
-                    moveMessageToRecycleBin(messageId)
-                } else if (fromRecycleBin) {
-                    val restored = restoreMessageFromRecycleBin(messageId)
-                    if (!restored) {
-                        runOnUiThread { refreshMessages() }
-                        return@forEach
-                    }
-                } else {
-                    deleteMessage(messageId, message.isMMS)
+            } else if (toRecycleBin) {
+                moveMessageToRecycleBin(messageId)
+            } else if (fromRecycleBin) {
+                val restored = restoreMessageFromRecycleBin(messageId)
+                if (!restored) {
+                    runOnUiThread { refreshMessages() }
+                    return@forEach
                 }
+            } else {
+                deleteMessage(messageId, message.isMMS)
             }
         }
         updateLastConversationMessage(threadId)

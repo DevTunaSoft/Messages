@@ -51,7 +51,7 @@ class MessageArchiveReconcileTest {
         var queryCalls = 0
         val smsQuery: MessageArchive.SmsBatchQuery = { _, _ ->
             queryCalls++
-            MessageArchive.SmsBatch(emptyList(), null)
+            MessageArchive.SmsBatch(emptyList(), null, providerCount = 0)
         }
         val captureCalls = AtomicInteger(0)
 
@@ -77,6 +77,7 @@ class MessageArchiveReconcileTest {
             MessageArchive.SmsBatch(
                 messages = listOf(sms(1L, 1000), sms(2L, 900), sms(3L, 800)),
                 oldest = MessageArchive.SmsCursor(800_000L, 3L),
+                providerCount = 3,
             )
         }
         val capturedIds = mutableListOf<Long>()
@@ -105,8 +106,9 @@ class MessageArchiveReconcileTest {
                 1 -> MessageArchive.SmsBatch(
                     listOf(sms(1L, 5), sms(2L, 4), sms(3L, 3)),
                     oldest = MessageArchive.SmsCursor(3000L, 3L),
+                    providerCount = 3,
                 )
-                2 -> MessageArchive.SmsBatch(emptyList(), null)
+                2 -> MessageArchive.SmsBatch(emptyList(), null, providerCount = 0)
                 else -> error("unexpected query call $queryCalls")
             }
         }
@@ -131,9 +133,9 @@ class MessageArchiveReconcileTest {
             queryCalls++
             cursors += olderThan
             when (queryCalls) {
-                1 -> MessageArchive.SmsBatch(listOf(sms(1L, 10), sms(2L, 9)), MessageArchive.SmsCursor(9500L, 2L))
-                2 -> MessageArchive.SmsBatch(listOf(sms(3L, 8), sms(4L, 7)), MessageArchive.SmsCursor(7001L, 4L))
-                3 -> MessageArchive.SmsBatch(listOf(sms(5L, 6)), MessageArchive.SmsCursor(6000L, 5L))
+                1 -> MessageArchive.SmsBatch(listOf(sms(1L, 10), sms(2L, 9)), MessageArchive.SmsCursor(9500L, 2L), 2)
+                2 -> MessageArchive.SmsBatch(listOf(sms(3L, 8), sms(4L, 7)), MessageArchive.SmsCursor(7001L, 4L), 2)
+                3 -> MessageArchive.SmsBatch(listOf(sms(5L, 6)), MessageArchive.SmsCursor(6000L, 5L), 1)
                 else -> error("unexpected query call $queryCalls")
             }
         }
@@ -169,10 +171,12 @@ class MessageArchiveReconcileTest {
                 1 -> MessageArchive.SmsBatch(
                     listOf(sms(10L, 100, threadId = 1), sms(9L, 100, threadId = 2)),
                     oldest = MessageArchive.SmsCursor(100_000L, 9L),
+                    providerCount = 2,
                 )
                 2 -> MessageArchive.SmsBatch(
                     listOf(sms(8L, 100, threadId = 3)),
                     oldest = MessageArchive.SmsCursor(100_000L, 8L),
+                    providerCount = 1,
                 )
                 else -> error("unexpected query call $queryCalls")
             }
@@ -194,7 +198,7 @@ class MessageArchiveReconcileTest {
     fun emptyMmsBatchTerminatesImmediately() {
         var queryCalls = 0
         val captured = MessageArchive.reconcileMmsPages(
-            mmsQuery = { _, _ -> queryCalls++; MessageArchive.MmsBatch(emptyList(), null) },
+            mmsQuery = { _, _ -> queryCalls++; MessageArchive.MmsBatch(emptyList(), null, 0) },
             pageSize = 10,
             capture = { it.size },
         )
@@ -214,6 +218,7 @@ class MessageArchiveReconcileTest {
                 MessageArchive.MmsBatch(
                     messages = listOf(mms(1L, 5000), mms(2L, 4000)),
                     oldest = MessageArchive.MmsCursor(4000, 2L),
+                    providerCount = 2,
                 )
             },
             pageSize = 10,
@@ -237,12 +242,14 @@ class MessageArchiveReconcileTest {
                     1 -> MessageArchive.MmsBatch(
                         listOf(mms(1L, 10000, 1), mms(2L, 9000, 2)),
                         MessageArchive.MmsCursor(9000, 2L),
+                        providerCount = 2,
                     )
                     2 -> MessageArchive.MmsBatch(
                         listOf(mms(3L, 8000, 3), mms(4L, 7000, 4)),
                         MessageArchive.MmsCursor(7000, 4L),
+                        providerCount = 2,
                     )
-                    3 -> MessageArchive.MmsBatch(emptyList(), null)
+                    3 -> MessageArchive.MmsBatch(emptyList(), null, providerCount = 0)
                     else -> error("unexpected query call $queryCalls")
                 }
             },
@@ -273,8 +280,13 @@ class MessageArchiveReconcileTest {
                     1 -> MessageArchive.MmsBatch(
                         listOf(mms(1L, 30), mms(2L, 20)),
                         MessageArchive.MmsCursor(20, 2L),
+                        providerCount = 2,
                     )
-                    2 -> MessageArchive.MmsBatch(listOf(mms(3L, 10)), MessageArchive.MmsCursor(10, 3L))
+                    2 -> MessageArchive.MmsBatch(
+                        listOf(mms(3L, 10)),
+                        MessageArchive.MmsCursor(10, 3L),
+                        providerCount = 1,
+                    )
                     else -> error("unexpected query call $queryCalls")
                 }
             },
@@ -299,14 +311,17 @@ class MessageArchiveReconcileTest {
                     1 -> MessageArchive.MmsBatch(
                         listOf(mms(10L, 100, 1), mms(9L, 100, 2)),
                         MessageArchive.MmsCursor(100, 9L),
+                        providerCount = 2,
                     )
                     2 -> MessageArchive.MmsBatch(
                         listOf(mms(8L, 100, 3), mms(7L, 100, 4)),
                         MessageArchive.MmsCursor(100, 7L),
+                        providerCount = 2,
                     )
                     3 -> MessageArchive.MmsBatch(
                         listOf(mms(6L, 99, 5)),
                         MessageArchive.MmsCursor(99, 6L),
+                        providerCount = 1,
                     )
                     else -> error("unexpected query call $queryCalls")
                 }
@@ -418,6 +433,84 @@ class MessageArchiveReconcileTest {
     }
 
     @Test
+    fun fullMmsProviderPageWithUnconvertibleRowStillPages() {
+        // Regression: continuation must be based on provider rows read, not converted messages.
+        // First provider page is full (2 rows) but one MMS fails conversion (missing from messages);
+        // oldest cursor must still advance so older valid rows on the next page are reconciled.
+        var queryCalls = 0
+        val cursors = mutableListOf<MessageArchive.MmsCursor?>()
+        val ids = mutableListOf<Long>()
+        val captured = MessageArchive.reconcileMmsPages(
+            mmsQuery = { olderThan, limit ->
+                queryCalls++
+                cursors += olderThan
+                assertEquals(2, limit)
+                when (queryCalls) {
+                    1 -> MessageArchive.MmsBatch(
+                        messages = listOf(mms(10L, 100, 1)), // provider read 2 rows; id=9 unconvertible
+                        oldest = MessageArchive.MmsCursor(100, 9L), // oldest provider row (unconvertible)
+                        providerCount = 2,
+                    )
+                    2 -> MessageArchive.MmsBatch(
+                        messages = listOf(mms(8L, 99, 3)),
+                        oldest = MessageArchive.MmsCursor(99, 8L),
+                        providerCount = 1,
+                    )
+                    else -> error("unexpected query call $queryCalls")
+                }
+            },
+            pageSize = 2,
+            capture = { batch -> ids += batch.map { it.id }; batch.size },
+        )
+
+        assertEquals(2, captured)
+        assertEquals(2, queryCalls)
+        assertEquals(
+            listOf<MessageArchive.MmsCursor?>(null, MessageArchive.MmsCursor(100, 9L)),
+            cursors,
+        )
+        assertEquals(listOf(10L, 8L), ids)
+    }
+
+    @Test
+    fun fullMmsProviderPageWithAllUnconvertibleRowsStillPages() {
+        // Full provider page where conversion yields no messages at all must still advance.
+        var queryCalls = 0
+        val cursors = mutableListOf<MessageArchive.MmsCursor?>()
+        val ids = mutableListOf<Long>()
+        val captured = MessageArchive.reconcileMmsPages(
+            mmsQuery = { olderThan, limit ->
+                queryCalls++
+                cursors += olderThan
+                assertEquals(2, limit)
+                when (queryCalls) {
+                    1 -> MessageArchive.MmsBatch(
+                        messages = emptyList(), // both provider rows failed conversion
+                        oldest = MessageArchive.MmsCursor(100, 1L),
+                        providerCount = 2,
+                    )
+                    2 -> MessageArchive.MmsBatch(
+                        messages = listOf(mms(7L, 90, 3)),
+                        oldest = MessageArchive.MmsCursor(90, 7L),
+                        providerCount = 1,
+                    )
+                    else -> error("unexpected query call $queryCalls")
+                }
+            },
+            pageSize = 2,
+            capture = { batch -> ids += batch.map { it.id }; batch.size },
+        )
+
+        assertEquals(1, captured)
+        assertEquals(2, queryCalls)
+        assertEquals(
+            listOf<MessageArchive.MmsCursor?>(null, MessageArchive.MmsCursor(100, 1L)),
+            cursors,
+        )
+        assertEquals(listOf(7L), ids)
+    }
+
+    @Test
     fun reconcileMmsPagesPassesNullCursorThenOldestDateId() {
         val seen = mutableListOf<MessageArchive.MmsCursor?>()
         MessageArchive.reconcileMmsPages(
@@ -427,9 +520,10 @@ class MessageArchiveReconcileTest {
                     MessageArchive.MmsBatch(
                         listOf(mms(10L, 500), mms(11L, 400)),
                         MessageArchive.MmsCursor(400, 11L),
+                        providerCount = 2,
                     )
                 } else {
-                    MessageArchive.MmsBatch(emptyList(), null)
+                    MessageArchive.MmsBatch(emptyList(), null, providerCount = 0)
                 }
             },
             pageSize = 2,
@@ -449,13 +543,15 @@ class MessageArchiveReconcileTest {
                 1 -> MessageArchive.SmsBatch(
                     listOf(sms(1L, 1000), sms(2L, 900)),
                     oldest = MessageArchive.SmsCursor(900_000L, 2L),
+                    providerCount = 2,
                 )
                 2 -> MessageArchive.SmsBatch(
                     // sms(2) repeats (same timestamp window overlap) plus a new one
                     listOf(sms(2L, 900), sms(3L, 800)),
                     oldest = MessageArchive.SmsCursor(800_000L, 3L),
+                    providerCount = 2,
                 )
-                3 -> MessageArchive.SmsBatch(emptyList(), null)
+                3 -> MessageArchive.SmsBatch(emptyList(), null, providerCount = 0)
                 else -> error("unexpected query call $queryCalls")
             }
         }
@@ -487,9 +583,10 @@ class MessageArchiveReconcileTest {
                     MessageArchive.SmsBatch(
                         listOf(sms(10L, 500), sms(11L, 400)),
                         oldest = MessageArchive.SmsCursor(dateMillis = 400_123L, id = 11L),
+                        providerCount = 2,
                     )
                 } else {
-                    MessageArchive.SmsBatch(emptyList(), null)
+                    MessageArchive.SmsBatch(emptyList(), null, providerCount = 0)
                 }
             },
             pageSize = 2,

@@ -211,7 +211,7 @@ object MessageArchive {
      * Cursor uses raw provider millis + _id to avoid skipping same-timestamp rows.
      */
     data class SmsCursor(val dateMillis: Long, val id: Long)
-    data class SmsBatch(val messages: List<Message>, val oldest: SmsCursor?)
+    data class SmsBatch(val messages: List<Message>, val oldest: SmsCursor?, val providerCount: Int)
 
     typealias SmsBatchQuery = (olderThan: SmsCursor?, limit: Int) -> SmsBatch
 
@@ -220,7 +220,7 @@ object MessageArchive {
      * MMS.DATE is in seconds; cursor uses date+_id to avoid skipping same-second rows.
      */
     data class MmsCursor(val dateSeconds: Int, val id: Long)
-    data class MmsBatch(val messages: List<Message>, val oldest: MmsCursor?)
+    data class MmsBatch(val messages: List<Message>, val oldest: MmsCursor?, val providerCount: Int)
 
     typealias MmsBatchQuery = (olderThan: MmsCursor?, limit: Int) -> MmsBatch
 
@@ -271,6 +271,7 @@ object MessageArchive {
     /** Pages SMS messages across all threads using a date+id cursor.
      * SMS.DATE is in milliseconds. Cursor uses raw provider millis and _id from
      * the batch so rows sharing a timestamp are not skipped or repeated.
+     * Continuation is based on provider rows read, not converted/captured count.
      */
     internal fun reconcileSmsPages(
         smsQuery: SmsBatchQuery,
@@ -282,12 +283,11 @@ object MessageArchive {
         var shouldContinue = true
         while (shouldContinue) {
             val batch = smsQuery(olderThan, pageSize)
-            val hasMessages = batch.messages.isNotEmpty()
-            if (hasMessages) {
+            if (batch.messages.isNotEmpty()) {
                 reconciled += capture(batch.messages)
             }
             val oldest = batch.oldest
-            shouldContinue = hasMessages && batch.messages.size >= pageSize && oldest != null
+            shouldContinue = batch.providerCount >= pageSize && oldest != null
             if (shouldContinue) {
                 olderThan = oldest
             }
@@ -298,6 +298,7 @@ object MessageArchive {
     /** Pages MMS messages across all threads using a date+id cursor.
      * MMS.DATE and Message.date are both seconds. Cursor uses raw provider
      * seconds and _id so rows sharing a timestamp are not skipped or repeated.
+     * Continuation is based on provider rows read, not successful conversions.
      */
     internal fun reconcileMmsPages(
         mmsQuery: MmsBatchQuery,
@@ -309,12 +310,11 @@ object MessageArchive {
         var shouldContinue = true
         while (shouldContinue) {
             val batch = mmsQuery(olderThan, pageSize)
-            val hasMessages = batch.messages.isNotEmpty()
-            if (hasMessages) {
+            if (batch.messages.isNotEmpty()) {
                 reconciled += capture(batch.messages)
             }
             val oldest = batch.oldest
-            shouldContinue = hasMessages && batch.messages.size >= pageSize && oldest != null
+            shouldContinue = batch.providerCount >= pageSize && oldest != null
             if (shouldContinue) {
                 olderThan = oldest
             }
@@ -424,10 +424,12 @@ object MessageArchive {
             selectionArgs,
             sortOrder,
         ).use { cursor ->
-            if (cursor == null) return MmsBatch(emptyList(), null)
+            if (cursor == null) return MmsBatch(emptyList(), null, 0)
             val messages = mutableListOf<Message>()
             var oldest: MmsCursor? = null
+            var providerCount = 0
             while (cursor.moveToNext()) {
+                providerCount++
                 val id = cursor.getLong(cursor.getColumnIndexOrThrow(Mms._ID))
                 val dateSeconds = cursor.getInt(cursor.getColumnIndexOrThrow(Mms.DATE))
                 oldest = when {
@@ -439,7 +441,7 @@ object MessageArchive {
                 val uri = android.net.Uri.withAppendedPath(Mms.CONTENT_URI, id.toString())
                 context.getMMS(messageUri = uri)?.let { messages.add(it) }
             }
-            MmsBatch(messages, oldest)
+            MmsBatch(messages, oldest, providerCount)
         }
     }
 
@@ -471,10 +473,12 @@ object MessageArchive {
             selectionArgs,
             sortOrder,
         ).use { cursor ->
-            if (cursor == null) return SmsBatch(emptyList(), null)
+            if (cursor == null) return SmsBatch(emptyList(), null, 0)
             val messages = mutableListOf<Message>()
             var oldest: SmsCursor? = null
+            var providerCount = 0
             while (cursor.moveToNext()) {
+                providerCount++
                 val id = cursor.getLong(cursor.getColumnIndexOrThrow(Sms._ID))
                 val body = cursor.getString(cursor.getColumnIndexOrThrow(Sms.BODY)) ?: ""
                 val type = cursor.getInt(cursor.getColumnIndexOrThrow(Sms.TYPE))
@@ -522,7 +526,7 @@ object MessageArchive {
                     )
                 )
             }
-            SmsBatch(messages, oldest)
+            SmsBatch(messages, oldest, providerCount)
         }
     }
 

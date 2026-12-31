@@ -18,6 +18,7 @@ import org.fossify.commons.helpers.MEDIUM_ALPHA
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.R
 import org.fossify.messages.activities.SimpleActivity
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.databinding.DialogExportMessagesBinding
 import org.fossify.messages.extensions.config
 import org.fossify.messages.helpers.MessagesReader
@@ -64,6 +65,24 @@ class ExportMessagesDialog(
     }
 
     fun exportMessages(uri: Uri) {
+        if (!AdminSession.isUnlocked()) {
+            activity.toast(R.string.it_access_title)
+            try {
+                DocumentsContract.deleteDocument(activity.contentResolver, uri)
+            } catch (_: Exception) {
+            }
+            dismiss()
+            return
+        }
+        if (AdminSession.currentToken() == null) {
+            activity.toast(R.string.it_access_title)
+            try {
+                DocumentsContract.deleteDocument(activity.contentResolver, uri)
+            } catch (_: Exception) {
+            }
+            dismiss()
+            return
+        }
         dialog!!.apply {
             setCanceledOnTouchOutside(false)
             arrayOf(

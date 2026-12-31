@@ -1,6 +1,7 @@
 package org.fossify.messages.activities
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -74,10 +75,18 @@ class SettingsActivity : SimpleActivity() {
         }
     }
 
+    private var pendingImportUri: Uri? = null
+    private var pendingExportUri: Uri? = null
+
     private val getContent =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                MessagesImporter(this).importMessages(uri)
+                pendingImportUri = uri
+                if (AdminSession.isUnlocked()) {
+                    consumePendingImport()
+                } else {
+                    AdminAuthUi.require(this) { consumePendingImport() }
+                }
             }
         }
 
@@ -86,8 +95,12 @@ class SettingsActivity : SimpleActivity() {
     private val saveDocument =
         registerForActivityResult(ActivityResultContracts.CreateDocument(messagesFileType)) { uri ->
             if (uri != null) {
-                toast(org.fossify.commons.R.string.exporting)
-                exportMessagesDialog?.exportMessages(uri)
+                pendingExportUri = uri
+                if (AdminSession.isUnlocked()) {
+                    consumePendingExport()
+                } else {
+                    AdminAuthUi.require(this) { consumePendingExport() }
+                }
             }
         }
 
@@ -117,10 +130,27 @@ class SettingsActivity : SimpleActivity() {
             ) {
                 refreshConversations()
             }
+            consumePendingImport()
+            consumePendingExport()
             scheduleSettingsExpiryRefresh()
         } else if (authDialog?.isShowing != true) {
             showItAccessDialog()
         }
+    }
+
+    private fun consumePendingImport() {
+        val uri = pendingImportUri ?: return
+        if (!AdminSession.isUnlocked()) return
+        pendingImportUri = null
+        MessagesImporter(this).importMessages(uri)
+    }
+
+    private fun consumePendingExport() {
+        val uri = pendingExportUri ?: return
+        if (!AdminSession.isUnlocked()) return
+        pendingExportUri = null
+        toast(org.fossify.commons.R.string.exporting)
+        exportMessagesDialog?.exportMessages(uri)
     }
 
     private fun scheduleSettingsExpiryRefresh() {

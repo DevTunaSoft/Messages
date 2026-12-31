@@ -9,8 +9,10 @@ import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.helpers.isUpsideDownCakePlus
+import org.fossify.messages.R
 import org.fossify.messages.activities.SimpleActivity
 import org.fossify.messages.archive.ArchiveImporter
+import org.fossify.messages.admin.AdminSession
 import org.fossify.messages.dialogs.ImportMessagesDialog
 import org.fossify.messages.extensions.config
 import org.fossify.messages.models.BackupType
@@ -30,6 +32,10 @@ class MessagesImporter(private val activity: SimpleActivity) {
     private var messagesFailed = 0
 
     fun importMessages(uri: Uri) {
+        if (!AdminSession.isUnlocked()) {
+            activity.toast(R.string.it_access_title)
+            return
+        }
         try {
             val fileType = activity.contentResolver.getType(uri).orEmpty()
             val isXml =
@@ -82,6 +88,11 @@ class MessagesImporter(private val activity: SimpleActivity) {
     }
 
     fun restoreMessages(messagesBackup: List<MessagesBackup>, callback: (ImportResult) -> Unit) {
+        if (!AdminSession.isUnlocked()) {
+            activity.toast(R.string.it_access_title)
+            callback.invoke(ImportResult.IMPORT_FAIL)
+            return
+        }
         ensureBackgroundThread {
             try {
                 messagesBackup.forEach(::importOne)

@@ -67,6 +67,7 @@ object Diagnostics {
 
     /** Export helper for the IT area; content is already sanitized at record time. */
     fun exportFile(): File? {
+        if (!AdminSession.isUnlocked()) return null
         val context = appContext ?: return null
         return try {
             val sourceDir = File(context.filesDir, "diagnostics")
